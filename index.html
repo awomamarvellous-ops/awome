@@ -179,6 +179,12 @@ footer p{opacity:.7;font-size:14px;max-width:320px;margin-top:8px}
 #search .pd input{width:100%;padding:16px;font:500 28px var(--serif);border:0;border-bottom:1px solid var(--line);background:none;color:var(--text);outline:none}
 .sr{display:flex;gap:14px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
 .sr img{width:54px;height:68px;object-fit:cover}
+.ss{position:absolute;inset:0}.ss img{position:absolute;inset:0;opacity:0;transition:opacity 1s ease,transform .9s cubic-bezier(.2,.8,.2,1)}.ss img.on{opacity:1}
+.lt span{font-size:12px;opacity:.85;margin-top:6px;line-height:1.4;max-width:240px}
+.gal .main{position:relative}.gal .main img{position:absolute;inset:0;opacity:0;animation:none;transition:opacity .9s}.gal .main img.on{opacity:1}
+.sk{aspect-ratio:4/5;background:linear-gradient(90deg,var(--line),var(--surf),var(--line));background-size:200% 100%;animation:shim 1.4s linear infinite}
+@keyframes shim{to{background-position:-200% 0}}
+.camp .art.ph{background-size:cover;background-position:center}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}h1 .w i{transform:none}.r{opacity:1;transform:none}}
 .sm{padding:7px 12px;border:1px solid var(--line);background:none;color:var(--text);font-size:12px;cursor:pointer;text-decoration:none;display:inline-block}
 .foot{max-height:62vh;overflow:auto}
@@ -246,7 +252,7 @@ footer p{opacity:.7;font-size:14px;max-width:320px;margin-top:8px}
 </section>
 
 <section id="lifestyle">
-  <div class="sec r"><h2>Shop by lifestyle</h2><p>Find pieces by how you live and dress.</p></div>
+  <div class="sec r"><h2>Shop by collection</h2><p>Find pieces by how you live and dress.</p></div>
   <div class="life" id="life"></div>
 </section>
 
@@ -316,7 +322,12 @@ const SIZES = [38,39,40,41,42,43,44,45];
 const CATS = ["Sneakers","Loafers","Casual Shoes","Formal Shoes","Sandals & Slides","Bags","Accessories"];
 const FOOT = CATS.slice(0,5);
 const KIND = {"Sneakers":"sneaker","Loafers":"loafer","Casual Shoes":"boot","Formal Shoes":"loafer","Sandals & Slides":"slide","Bags":"bag","Accessories":"acc"};
-const LIFE = [["everyday","The Everyday Edit","#B9A58A","#604535"],["afterhours","After Hours","#2a2522","#171717"],["smart","The Smart Edit","#8a7355","#3d2c22"],["offduty","Off Duty","#C9B79B","#7b5a45"],["newseason","New Season","#604535","#171717"]];
+const LIFE = [
+  ["campus","Campus Life","Lecture days, campus movement, casual footwear and effortless student style.","#B9A58A","#604535"],
+  ["city","City Life","Going out, linking up, exploring the city and looking good without trying too hard.","#8a7355","#3d2c22"],
+  ["corporate","Soft Corporate","Presentations, internships, meetings, interviews and dressing with authority.","#3d3530","#171717"],
+  ["outside","Outside Energy","Parties, dates, weekends, events and nights out.","#2a2522","#0e0d0c"],
+  ["everywhere","Everywhere","Travel, international influence, diaspora-inspired looks and styles that work anywhere.","#C9B79B","#7b5a45"]];
 const JOURNAL = [
   {c:"Styling advice", t:"How to wear loafers beyond the office", cat:1, p:["Loafers work with more than tailoring. Try them with relaxed trousers or clean straight-leg jeans and a plain tee or shirt.","Keep socks low or skip them for a cleaner line. Match your belt and bag to the shoe colour when you want to look put together.","Dark brown and black are the easiest starting points. Add a lighter tone later for variety."]},
   {c:"Footwear guides", t:"How to choose your size when shopping online", cat:0, p:["Measure your feet in the evening, when they are slightly larger. Stand on paper, mark the heel and longest toe, then measure the gap.","Compare that length with the size chart for the shoe, not just your usual number, since fit varies between styles.","Between two sizes, most people choose the larger one. Message us on WhatsApp with your measurement and we will help you decide."]},
@@ -330,8 +341,22 @@ const waNum = n => { let d = String(n||"").replace(/\D/g,""); if(d.startsWith("0
 const A = window.AWOME || {products:[],site:{},policies:[]};
 let SITE = {imgs:(A.site&&A.site.imgs)||{}, phone:(A.site&&A.site.phone)||"", email:(A.site&&A.site.email)||"", insta:(A.site&&A.site.insta)||""};
 const wa = t => "https://wa.me/" + waNum(SITE.phone) + "?text=" + encodeURIComponent(t);
-const track = (n,d) => { try{ (window.dataLayer = window.dataLayer||[]).push({event:n, ...(d||{})}); }catch(e){} };
-const srcOf = m => String(m);
+const OWNER = (() => { try{ return !!localStorage.getItem("awome_admin"); }catch(e){ return false; } })();
+let VID = ""; try{ VID = localStorage.getItem("vid") || ("v"+Math.random().toString(36).slice(2,12)+Date.now().toString(36)); localStorage.setItem("vid", VID); }catch(e){ VID = "v"+Math.random().toString(36).slice(2,12); }
+function srcName(){
+  const q = new URLSearchParams(location.search), u = (q.get("src")||q.get("utm_source")||"").toLowerCase(); if(u) return u.slice(0,30);
+  try{ const h = new URL(document.referrer).hostname.replace(/^www\./,""); if(!h || h===location.hostname) return "direct";
+    const m = [["instagram","instagram"],["tiktok","tiktok"],["facebook","facebook"],["fb.","facebook"],["whatsapp","whatsapp"],["twitter","x"],["t.co","x"],["x.com","x"],["google","google"],["youtube","youtube"],["snapchat","snapchat"]].find(a => h.includes(a[0])); return m ? m[1] : h.slice(0,30); }catch(e){ return "direct"; }
+}
+const SRC = srcName();
+function beacon(o){
+  if(OWNER || location.protocol==="file:") return;
+  const b = JSON.stringify({vid:VID, src:SRC, ...o});
+  try{ if(navigator.sendBeacon) navigator.sendBeacon("/api/track", new Blob([b],{type:"application/json"})); else fetch("/api/track",{method:"POST",body:b,keepalive:true,headers:{"content-type":"application/json"}}); }catch(e){}
+}
+const track = (n,d) => { try{ (window.dataLayer = window.dataLayer||[]).push({event:n, ...(d||{})}); }catch(e){} const m = {view_item:"view_item", add_to_cart:"add_to_cart", begin_checkout:"send_order"}[n]; if(m) beacon({type:m, label:String((d && (d.item_name||d.ref))||"")}); };
+function trackVisit(){ try{ if(sessionStorage.getItem("vs")) return; sessionStorage.setItem("vs","1"); }catch(e){} beacon({type:"visit"}); }
+const srcOf = m => /^[0-9a-f]{12}$/.test(String(m)) ? "/api/img/"+m : String(m);
 
 function shoe(kind, c, bg){
   const S = {
@@ -349,8 +374,12 @@ function shoe(kind, c, bg){
 
 const priceOf = p => (+p.salePrice>0 && +p.salePrice<+p.price) ? +p.salePrice : +p.price;
 const priceHtml = p => priceOf(p)<+p.price ? '<s style="opacity:.5;font-weight:400">'+naira(p.price)+'</s> '+naira(priceOf(p)) : naira(p.price);
-let PRODUCTS = (A.products||[]).filter(p => p.published!==false && (A.showSamples!==false || !p.sample)).map(p => ({...p, id:String(p.sku||slug(p.name)), stock:p.stock!==false}));
+const norm = p => ({...p, id:String(p.id||p.sku||slug(p.name)), stock:p.stock!==false});
+const SAMPLES = (A.products||[]).filter(p => p.sample).map(norm);
+let SHOW_SAMPLES = A.showSamples!==false, LOADED = false;
+let PRODUCTS = [];
 
+const ssHtml = p => { const ims = (p.images && p.images.length) ? p.images.slice(0,3).map(srcOf) : [imgOf(p)]; return `<div class="ss" data-n="${ims.length}">`+ims.map((u,i) => `<img class="${i?"":"on"}" src="${esc(u)}" alt="${esc(p.name)}, ${esc(p.cat)} by AWOMÉ${i?" view "+(i+1):""}" width="400" height="500" loading="lazy">`).join("")+`</div>`; };
 const kindOf = p => p.kind || KIND[p.cat] || "sneaker";
 const imgOf = p => (p.images && p.images.length) ? srcOf(p.images[0]) : shoe(kindOf(p), p.color||"#604535", p.bg||"#E6DDCC");
 const sizesOf = p => (Array.isArray(p.sizes) && p.sizes.length) ? p.sizes : (FOOT.includes(p.cat) ? SIZES : []);
@@ -380,7 +409,7 @@ function toggleMenu(on){ $("menu").classList.toggle("on", on); document.body.sty
 function cardHtml(p,i){
   const out = p.stock===false, f = favs.includes(String(p.id)), cl = p.colors || [], s = slug(p.name);
   return `<article class="pc r" style="transition-delay:${(i%4)*80}ms" onclick="openProduct('${s}')">
-    <div class="pimg"><img src="${esc(imgOf(p))}" alt="${esc(p.name)}, ${esc(p.cat)} by AWOMÉ" width="400" height="500" loading="lazy">
+    <div class="pimg">${ssHtml(p)}
     <button class="fav${f?" on":""}" aria-label="Save ${esc(p.name)}" onclick="event.stopPropagation();fav('${esc(p.id)}',this)">♥</button>${out?'<div class="sold">Sold out</div>':""}${p.sample?'<div class="tag">Sample</div>':""}</div>
     <div class="pi"><div class="c">${esc(p.cat)}</div><h3><a href="#product-${s}" onclick="event.preventDefault()">${esc(p.name)}</a></h3><div class="pr">${priceHtml(p)}</div>${cl.length?`<div class="cl">${cl.length} colour${cl.length>1?"s":""}: ${esc(cl.join(", "))}</div>`:""}</div></article>`;
 }
@@ -392,13 +421,13 @@ function fav(id,btn){
 const catImg = i => { const k = slug(CATS[i]), m = SITE.imgs && SITE.imgs[k]; return m ? srcOf(m) : shoe(KIND[CATS[i]], i%2?"#604535":"#171717", ["#E6DDCC","#DCCFBA","#EFE8DB"][i%3]); };
 function renderCats(){
   $("cats").innerHTML = CATS.map((c,i) => `<button class="cat r" onclick="goCat(${i})"><img src="${esc(catImg(i))}" alt="${esc(c)}" width="400" height="500" loading="lazy"><span>${esc(c)}</span></button>`).join("");
-  $("life").innerHTML = LIFE.map((l,i) => `<button class="lt r" style="background:linear-gradient(165deg,${l[2]},${l[3]});transition-delay:${i*70}ms" onclick="goLife('${l[0]}')"><small>0${i+1}</small><b>${esc(l[1])}</b></button>`).join("");
+  $("life").innerHTML = LIFE.map((l,i) => `<button class="lt r" style="background:linear-gradient(165deg,${l[3]},${l[4]});transition-delay:${i*70}ms" onclick="goLife('${l[0]}')"><small>0${i+1}</small><b>${esc(l[1])}</b><span>${esc(l[2])}</span></button>`).join("");
   $("fcats").innerHTML = CATS.map((c,i) => `<button class="l" onclick="goCat(${i})">${esc(c)}</button>`).join("");
 }
 function renderCollection(){
   const lifeName = (LIFE.find(l => l[0]===fLife)||[])[1];
   $("chips").innerHTML = `<button class="chip${fCat<0&&!fLife?" on":""}" onclick="goCat(-1)">All</button>` + CATS.map((c,i) => `<button class="chip${i===fCat?" on":""}" onclick="goCat(${i})">${esc(c)}</button>`).join("") + (fLife ? `<button class="chip on" onclick="goLife('')">${esc(lifeName)} ✕</button>` : "");
-  const list = PRODUCTS.filter(p => (fCat<0 || p.cat===CATS[fCat]) && (!fLife || p.life===fLife));
+  const list = PRODUCTS.filter(p => (fCat<0 || p.cat===CATS[fCat]) && (!fLife || (p.collections||[p.life]).includes(fLife)));
   $("grid").innerHTML = list.length ? list.map(cardHtml).join("") : '<p style="color:var(--mut)">Nothing here yet. New pieces are on the way.</p>';
   const nw = PRODUCTS.filter(p => p.isNew), bs = PRODUCTS.filter(p => p.best);
   $("gridNew").innerHTML = (nw.length ? nw : PRODUCTS).slice(0,4).map(cardHtml).join("");
@@ -437,8 +466,8 @@ function renderPdp(p){
   const ims = (p.images && p.images.length) ? p.images.map(srcOf) : [imgOf(p)], sz = sizesOf(p), cl = p.colors || [], out = p.stock===false;
   const rel = PRODUCTS.filter(x => x.cat===p.cat && x.id!==p.id).slice(0,4);
   $("pdp").innerHTML = `<div class="pd"><div class="pdtop"><span>Home / ${esc(p.cat)} / ${esc(p.name)}</span><button onclick="closePdp()">Close ✕</button></div>
-  <div class="pdg"><div class="gal"><div class="main"><img src="${esc(ims[sel.img]||ims[0])}" alt="${esc(p.name)}, ${esc(p.cat)} by AWOMÉ" width="800" height="1000"></div>
-  ${ims.length>1?`<div class="th">${ims.map((s,i) => `<img class="${i===sel.img?"on":""}" src="${esc(s)}" alt="${esc(p.name)} view ${i+1}" loading="lazy" onclick="pick('img',${i})">`).join("")}</div>`:""}</div>
+  <div class="pdg"><div class="gal"><div class="main">${ims.map((u,i) => `<img class="${i===(sel.img||0)?"on":""}" src="${esc(u)}" alt="${esc(p.name)}, ${esc(p.cat)} by AWOMÉ${i?" view "+(i+1):""}" width="800" height="1000">`).join("")}</div>
+  ${ims.length>1?`<div class="th">${ims.map((s,i) => `<img class="${i===sel.img?"on":""}" src="${esc(s)}" alt="${esc(p.name)} view ${i+1}" loading="lazy" onclick="pdpPause=Date.now()+9000;pdpShow(${i})">`).join("")}</div>`:""}</div>
   <div class="pdi"><div class="eyebrow" style="color:var(--gold)">${esc(p.cat)}</div><h2>${esc(p.name)}</h2><div class="pr">${priceHtml(p)}</div><p class="d">${esc(p.desc||"")}</p>
   ${cl.length?`<div class="opt"><b>Colour</b>${cl.map(c => `<button class="${c===sel.color?"on":""}" onclick="pick('color','${esc(c)}')">${esc(c)}</button>`).join("")}</div>`:""}
   ${sz.length?`<div class="opt"><b>Size</b>${sz.map(s => `<button class="${String(s)===sel.size?"on":""}" onclick="pick('size','${esc(s)}')">${esc(s)}</button>`).join("")}</div>`:""}
@@ -447,6 +476,13 @@ function renderPdp(p){
   ${rel.length?`<h2 style="margin:50px 0 16px;font-size:32px">You may also like</h2><div class="grid">${rel.map(cardHtml).join("")}</div>`:""}</div>`;
   watch();
 }
+let pdpPause = 0;
+function pdpShow(i){ sel.img = i; document.querySelectorAll(".gal .main img").forEach((im,k) => im.classList.toggle("on", k===i)); document.querySelectorAll(".gal .th img").forEach((im,k) => im.classList.toggle("on", k===i)); }
+setInterval(() => {
+  if(document.hidden || matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  document.querySelectorAll(".ss").forEach((el,idx) => { const n = +el.dataset.n; if(n<2) return; setTimeout(() => { const im = el.querySelectorAll("img"); const c = [...im].findIndex(x => x.classList.contains("on")); if(c<0) return; im[c].classList.remove("on"); im[(c+1)%n].classList.add("on"); }, (idx%6)*300); });
+  const g = document.querySelectorAll(".gal .main img"); if(g.length>1 && Date.now()>pdpPause) pdpShow(((sel.img||0)+1)%g.length);
+}, 3200);
 function pick(k,v){ sel[k] = k==="img" ? +v : String(v); const p = PRODUCTS.find(x => x.id===sel.id); if(p) renderPdp(p); }
 function addFromPdp(id){
   const p = PRODUCTS.find(x => String(x.id)===String(id)); if(!p) return;
@@ -499,8 +535,15 @@ function sendOrder(){
   sending = true; setTimeout(() => sending = false, 6000);
   const ref = refCode(), url = wa(orderText(ref));
   try{ localStorage.setItem("lastref", ref); }catch(e){}
-  const w = window.open(url, "_blank"); if(!w) location.href = url;
+  const w = window.open(url, "_blank"); if(!w) location.href = url; postOrder(ref);
   toast("Opening WhatsApp. Your reference: "+ref); track("begin_checkout",{ref:ref});
+}
+function postOrder(ref){
+  if(location.protocol==="file:") return;
+  const body = JSON.stringify({ref, name:$("cname").value.trim(), phone:$("cphone").value.trim(), address:$("caddr").value.trim(), items:cart.map(i => ({id:i.id, name:i.name, price:i.price, qty:i.qty, size:i.size, color:i.color}))});
+  fetch("/api/order", {method:"POST", headers:{"content-type":"application/json"}, body, keepalive:true})
+    .then(r => { if(!r.ok) throw 0; toast("Order sent. Your reference: "+ref); })
+    .catch(() => toast("WhatsApp opened. Please send the message there. (Order not saved on the site)"));
 }
 function toggleCart(){ $("drawer").classList.toggle("open"); $("veil").classList.toggle("on"); }
 function closeAll(){ $("drawer").classList.remove("open"); $("veil").classList.remove("on"); }
@@ -510,24 +553,47 @@ try{ const c = JSON.parse(localStorage.getItem("cust")||"{}"); $("cname").value 
 /* site settings */
 function applySite(){
   const h = SITE.imgs && SITE.imgs.hero, ha = $("heroart");
-  if(h){ ha.style.backgroundImage = "url('"+h+"')"; ha.style.backgroundPosition = "center 28%"; ha.setAttribute("role","img"); ha.setAttribute("aria-label","A young woman and man in contemporary smart casual style walking past modern architecture"); }
+  if(h){ ha.style.backgroundImage = "url('"+srcOf(h)+"')"; ha.style.backgroundPosition = "center 28%"; ha.setAttribute("role","img"); ha.setAttribute("aria-label","A young woman and man in contemporary smart casual style walking past modern architecture"); }
   else ha.innerHTML = '<img class="hs" src="'+shoe("sneaker","#F4F0E8",null)+'" alt="">';
-  $("campart").innerHTML = '<img src="'+shoe("loafer","#171717",null)+'" alt="" style="position:absolute;width:85%;left:8%;bottom:0">';
+  const cp = SITE.imgs && SITE.imgs.campaign, ca = $("campart");
+  if(cp){ ca.style.backgroundImage = "url('"+srcOf(cp)+"')"; ca.innerHTML = ""; } else { ca.style.backgroundImage = ""; ca.innerHTML = '<img src="'+shoe("loafer","#171717",null)+'" alt="" style="position:absolute;width:85%;left:8%;bottom:0">'; }
   const hello = wa("Hello "+BRAND+", I want to place an order.");
   $("waFloat").href = hello; $("fwa").href = hello;
   const m = $("fmail"); if(SITE.email){ m.href = "mailto:"+SITE.email; m.style.display = ""; } else m.style.display = "none";
   const g = $("figa"); if(/^https:\/\//.test(SITE.insta||"")){ g.href = SITE.insta; g.style.display = ""; } else g.style.display = "none";
   renderCats(); watch(); renderCart();
 }
-function subscribe(){
+async function subscribe(){
   const email = $("nl_email").value.trim(), name = $("nl_name").value.trim();
   if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){ toast("Enter a valid email"); return; }
+  try{ const r = await fetch("/api/subscribe", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({name, email, consent:true})}); if(r.ok){ toast("You’re on the list. Thank you!"); $("nl_email").value = ""; return; } }catch(e){}
   const w = window.open(wa("Hello AWOMÉ, please add me to your updates.\nName: "+name+"\nEmail: "+email+"\nI agree to receive updates from AWOMÉ."), "_blank");
   toast(w ? "Send the message on WhatsApp to join" : "Please allow pop-ups to join");
 }
 function renderHelp(){ $("faq").innerHTML = (A.policies||[]).map(p => `<details><summary>${esc(p.title)}</summary><p>${esc(p.body)}</p></details>`).join(""); }
 (function(){ const l = document.createElement("link"); l.rel = "canonical"; l.href = location.origin + location.pathname; document.head.appendChild(l); })();
-renderCats(); renderCollection(); renderJournal(); renderHelp(); applySite(); route();
+function skeleton(){ const k = '<div class="sk"></div>'.repeat(4); ["grid","gridNew","gridBest"].forEach(id => $(id).innerHTML = k); }
+async function boot(){
+  renderJournal(); renderHelp(); applySite(); skeleton();
+  let d = null;
+  if(location.protocol!=="file:"){
+    try{ const ac = new AbortController(), t = setTimeout(() => ac.abort(), 6000); const r = await fetch("/api/bootstrap", {signal:ac.signal}); clearTimeout(t); if(r.ok) d = await r.json(); }catch(e){}
+  }
+  let real = [];
+  if(d){
+    const st = d.site || {};
+    if(st.phone) SITE.phone = st.phone;
+    SITE.email = st.email || SITE.email; SITE.insta = st.insta || SITE.insta;
+    if(st.showSamples === "0") SHOW_SAMPLES = false;
+    const im = SITE.imgs || {}; if(st.img_hero) im.hero = st.img_hero; if(st.img_campaign) im.campaign = st.img_campaign;
+    CATS.forEach(c => { const k = slug(c); if(st["img_"+k]) im[k] = st["img_"+k]; }); SITE.imgs = im;
+    real = (d.products || []).map(norm);
+  }
+  PRODUCTS = [...real, ...(SHOW_SAMPLES ? SAMPLES : [])];
+  applySite(); renderCollection(); route(); trackVisit();
+  if(!PRODUCTS.length){ $("grid").innerHTML = '<p style="color:var(--mut)">'+(d ? "New pieces are coming soon." : "We couldn’t load the products. Please check your connection and refresh.")+'</p>'; }
+}
+boot();
 </script>
 </body>
 </html>

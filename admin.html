@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>AWOMÉ Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#F4F0E8;--surf:#FBF8F2;--text:#171717;--mut:#6f665a;--gold:#B49A68;--line:#DDD3C2;--ink:#171717;--onink:#F4F0E8;--red:#b03a2e;--green:#2e7d4f;--serif:"Cormorant Garamond",Georgia,serif;--sans:Manrope,system-ui,Arial,sans-serif}
+@media(prefers-color-scheme:dark){:root{--bg:#141312;--surf:#1d1b19;--text:#F4F0E8;--mut:#a39a8c;--line:#2c2926;--ink:#F4F0E8;--onink:#171717;color-scheme:dark}}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.5;padding:calc(12px + env(safe-area-inset-top,0px)) 14px calc(90px + env(safe-area-inset-bottom,0px));max-width:760px;margin:auto}
+h1,h2,h3{font-family:var(--serif);font-weight:600}
+input,select,textarea,button{font-family:inherit;font-size:14px;color:var(--text)}
+input,select,textarea{width:100%;padding:11px;margin:4px 0 8px;border:1px solid var(--line);background:var(--bg);border-radius:0}
+textarea{min-height:70px}
+label.l{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--mut);display:block;margin-top:6px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.logo{font:600 22px var(--serif);letter-spacing:6px}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px;padding-bottom:4px;position:sticky;top:0;background:var(--bg);z-index:5;padding-top:4px}
+.tab{background:none;border:1px solid var(--line);padding:8px 14px;font-size:11px;letter-spacing:2px;text-transform:uppercase;cursor:pointer;white-space:nowrap}
+.tab.on{background:var(--ink);color:var(--onink);border-color:var(--ink)}
+.box{background:var(--surf);border:1px solid var(--line);padding:14px;margin-bottom:12px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.kpi{background:var(--surf);border:1px solid var(--line);padding:12px}.kpi small{color:var(--mut);display:block}.kpi b{font-size:20px}
+.btn{background:var(--gold);color:#171717;border:0;padding:12px 18px;font-weight:700;cursor:pointer}
+.btn.dark{background:var(--ink);color:var(--onink)}
+.sm{padding:7px 12px;border:1px solid var(--line);background:none;cursor:pointer;font-size:12px;text-decoration:none;display:inline-block;color:var(--text)}
+.sm.red{color:var(--red)}
+.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.row .g{flex:1;min-width:0}.row img,.row .ph{width:54px;height:68px;object-fit:cover;background:var(--line);flex:none}
+.badge{display:inline-block;font-size:10px;letter-spacing:1px;text-transform:uppercase;padding:2px 7px;border:1px solid var(--line);margin-right:4px;color:var(--mut)}
+.badge.g{border-color:var(--green);color:var(--green)}.badge.r{border-color:var(--red);color:var(--red)}.badge.y{border-color:var(--gold);color:var(--gold)}
+.bar{height:22px;background:var(--line);margin:4px 0 10px;position:relative}.bar i{display:block;height:100%;background:var(--gold)}.bar span{position:absolute;left:8px;top:2px;font-size:12px}
+.thumbs{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0}
+.th{position:relative;width:96px}.th img{width:96px;height:120px;object-fit:cover;display:block;background:var(--line)}
+.th button{position:absolute;top:-7px;right:-7px;width:24px;height:24px;border-radius:50%;border:0;background:var(--red);color:#fff;cursor:pointer}
+.th em{position:absolute;left:0;bottom:0;background:var(--ink);color:var(--onink);font-size:10px;padding:2px 6px;font-style:normal}
+.prog{height:6px;background:var(--line);margin-top:4px}.prog i{display:block;height:100%;background:var(--green);width:0;transition:width .2s}
+.msg{font-size:12px;color:var(--gold);min-height:16px}
+.err{color:var(--red)}
+.ck{display:inline-block;margin:6px 14px 6px 0;font-size:14px}.ck input{width:auto;margin:0 6px 0 0}
+.pv{max-width:200px}.pv .im{aspect-ratio:4/5;background:var(--line);position:relative;overflow:hidden}.pv .im img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity 1s}.pv .im img.on{opacity:1}
+#toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,30px);background:var(--ink);color:var(--onink);padding:12px 20px;opacity:0;transition:.3s;z-index:50;pointer-events:none;max-width:90vw;text-align:center;font-size:13px}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+.note{font-size:12px;color:var(--mut)}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<script>
+const KEY = "awome_admin";
+const CATS = ["Sneakers","Loafers","Casual Shoes","Formal Shoes","Sandals & Slides","Bags","Accessories"];
+const COLS = [["campus","Campus Life"],["city","City Life"],["corporate","Soft Corporate"],["outside","Outside Energy"],["everywhere","Everywhere"]];
+const PAY = ["Unpaid","Awaiting verification","Verified","Refunded"];
+const STATUS = ["Pending confirmation","Awaiting payment","Processing","Dispatched","Delivered","Cancelled"];
+const EXP = ["Travel","Packaging","Stock / Materials","Ads","Delivery cost","Other"];
+const SLUG = s => s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const naira = n => "₦"+(Math.round(+n||0)).toLocaleString();
+const val = id => ($(id)||{}).value || "";
+const today = () => new Date(Date.now()+3600000).toISOString().slice(0,10);
+const waNum = n => { let d = String(n||"").replace(/\D/g,""); if(d.startsWith("0")) d = "234"+d.slice(1); return d; };
+let tab = "overview", days = 30, S = {}, P = [], O = [], X = [], C = {subs:[],buyers:[]}, ST = {}, draft = null, filter = "action", imgMsg = "", busy = false;
+function toast(t){ const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2600); }
+function logout(){ localStorage.removeItem(KEY); draft = null; show(); }
+async function api(path, opt = {}){
+  const h = {authorization:"Bearer "+localStorage.getItem(KEY), ...(opt.headers||{})};
+  if(typeof opt.body === "string") h["content-type"] = "application/json";
+  const r = await fetch("/api/admin/"+path, {...opt, headers:h});
+  if(r.status === 401){ logout(); throw new Error("Session expired. Please log in again."); }
+  const d = await r.json().catch(() => ({}));
+  if(!r.ok) throw new Error(d.error || "Request failed ("+r.status+")");
+  return d;
+}
+const post = (p,b,m) => api(p, {method:m||"POST", body:JSON.stringify(b)});
+
+/* ---------- login ---------- */
+function show(){
+  if(!localStorage.getItem(KEY)){
+    $("app").innerHTML = `<div class="top"><span class="logo">AWOMÉ</span></div><div class="box"><h2>Owner login</h2><p class="note">Only the owner can open this area.</p><label class="l">Password</label><input id="pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"><button class="btn" onclick="doLogin()">Log in</button><p class="msg err" id="lerr"></p></div>`;
+    return;
+  }
+  render(); load();
+}
+async function doLogin(){
+  $("lerr").textContent = "";
+  try{
+    const r = await fetch("/api/login", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({password:val("pw")})});
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok){ $("lerr").textContent = d.error || "Login failed"; return; }
+    localStorage.setItem(KEY, d.token); show();
+  }catch(e){ $("lerr").textContent = "Could not reach the server. Check your connection."; }
+}
+
+/* ---------- data ---------- */
+async function load(){
+  try{
+    const [s, p, o, x, c, st] = await Promise.all([api("summary?days="+days), api("products"), api("orders"), api("expenses"), api("contacts"), api("settings")]);
+    S = s; P = p.products; O = o.orders; X = x.expenses; C = c; ST = st.settings; render();
+  }catch(e){ toast(e.message); }
+}
+function render(){
+  if(!localStorage.getItem(KEY)) return;
+  const waiting = S.waiting || 0, tabs = ["overview","products","orders","expenses","contacts","site"];
+  $("app").innerHTML = `<div class="top"><span class="logo">AWOMÉ</span><span><a class="sm" href="/" target="_blank">View site</a> <button class="sm" onclick="logout()">Log out</button></span></div>
+  <div class="tabs">${tabs.map(t => `<button class="tab${t===tab?" on":""}" onclick="setTab('${t}')">${t}${t==="orders"&&waiting?" ("+waiting+")":""}</button>`).join("")}</div>` +
+  ({overview:vOverview, products:vProducts, orders:vOrders, expenses:vExpenses, contacts:vContacts, site:vSite}[tab])();
+}
+function setTab(t){ tab = t; draft = null; render(); }
+function soft(){ const a = document.activeElement; if(a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return; render(); }
+
+/* ---------- overview ---------- */
+function vOverview(){
+  if(!S.finance) return '<div class="box">Loading…</div>';
+  const f = S.finance, pct = x => (S.visitors ? Math.round(x/S.visitors*100) : 0);
+  const bar = (label, n) => `<div class="bar"><i style="width:${pct(n)}%"></i><span>${label}: ${n} (${pct(n)}%)</span></div>`;
+  return `<div class="box"><label class="l">Period</label><select onchange="days=+this.value;load()">${[7,30,90,365].map(d => `<option value="${d}"${d===days?" selected":""}>Last ${d} days</option>`).join("")}</select></div>
+  <h3>Website visitors</h3><div class="kpis"><div class="kpi"><small>Visitors</small><b>${S.visitors}</b></div><div class="kpi"><small>Visits</small><b>${S.visits}</b></div><div class="kpi"><small>Orders sent on WhatsApp</small><b>${S.senders}</b></div><div class="kpi"><small>Conversion rate</small><b>${(S.conversion*100).toFixed(1)}%</b></div></div>
+  <div class="box"><b>How far visitors go</b><p class="note">Visitors who sent an order ÷ all visitors. A sent order is a request, not a confirmed sale.</p>${bar("Visited",S.visitors)}${bar("Viewed a product",S.viewers)}${bar("Added to bag",S.adders)}${bar("Sent an order",S.senders)}</div>
+  <div class="box"><b>Where visitors come from</b>${S.sources.map(s => `<div class="row"><span class="g">${esc(s.s)}</span>${s.c}</div>`).join("") || '<p class="note">No visits yet. Share your site link to start collecting data.</p>'}<p class="note">Tip: add ?src=instagram, ?src=tiktok or ?src=whatsapp to links you share, so you can tell them apart.</p></div>
+  <div class="box"><b>Most viewed products</b>${S.topViewed.map(s => `<div class="row"><span class="g">${esc(s.label)}</span>${s.c}</div>`).join("") || '<p class="note">None yet.</p>'}<b style="display:block;margin-top:10px">Most added to bag</b>${S.topAdded.map(s => `<div class="row"><span class="g">${esc(s.label)}</span>${s.c}</div>`).join("") || '<p class="note">None yet.</p>'}</div>
+  <h3>Money</h3><div class="kpis"><div class="kpi"><small>Verified sales</small><b>${naira(f.revenue)}</b></div><div class="kpi"><small>Delivery collected</small><b>${naira(f.delivery)}</b></div><div class="kpi"><small>Product costs</small><b>${naira(f.cogs)}</b></div><div class="kpi"><small>Expenses</small><b>${naira(f.expenses)}</b></div><div class="kpi"><small>Estimated profit</small><b>${naira(f.estProfit)}</b></div><div class="kpi"><small>Verified orders</small><b>${f.verified} of ${f.orders}</b></div></div>
+  ${f.missingCosts ? `<div class="box"><span class="badge y">Incomplete</span> ${f.missingCosts} sold item(s) have no product cost saved, so profit is overstated. Add costs in Products.</div>` : ""}
+  <p class="note">Only orders you mark Payment: Verified count as sales. Delivery collected is shown separately and is not added to profit calculations of product margin.</p>`;
+}
+
+/* ---------- products ---------- */
+function vProducts(){
+  if(draft) return vForm();
+  return `<button class="btn" onclick="editProduct()">+ Add product</button> <button class="sm" onclick="location.reload()">Refresh</button>
+  <div class="box" style="margin-top:12px">${P.length ? P.map((p,i) => `<div class="row">${p.images&&p.images[0]?`<img src="/api/img/${p.images[0]}" alt="">`:'<div class="ph"></div>'}<div class="g"><b>${esc(p.name)}</b><br>${naira(p.salePrice>0&&p.salePrice<p.price?p.salePrice:p.price)} · ${esc(p.cat)}<br>${p.published?'<span class="badge g">Published</span>':'<span class="badge">Draft</span>'}${p.stock===false?'<span class="badge r">Sold out</span>':""}${p.isNew?'<span class="badge y">New</span>':""}${p.best?'<span class="badge y">Best</span>':""}</div><div><button class="sm" onclick="move('${p.id}',-1)" ${i?"":"disabled"}>↑</button> <button class="sm" onclick="move('${p.id}',1)">↓</button><br><button class="sm" style="margin-top:4px" onclick="editProduct('${p.id}')">Edit</button></div></div>`).join("") : '<p class="note">No products yet. Tap “Add product”. The built-in sample products stay on the site until you hide them in the Site tab.</p>'}</div>`;
+}
+async function move(id,dir){ try{ await post("products/move",{id,dir}); const r = await api("products"); P = r.products; render(); }catch(e){ toast(e.message); } }
+function editProduct(id){
+  const p = id ? P.find(x => x.id===id) : null; imgMsg = "";
+  draft = p ? JSON.parse(JSON.stringify(p)) : {id:"", name:"", sku:"", cat:CATS[0], collections:[], price:"", salePrice:"", cost:"", desc:"", colors:[], sizes:[], images:[], stock:true, published:false, isNew:true, best:false};
+  render(); window.scrollTo(0,0);
+}
+function vForm(){
+  const d = draft, show = d.images.slice(0,3);
+  return `<div class="box"><h3>${d.id?"Edit":"New"} product</h3>
+  <label class="l">Name</label><input id="f_name" value="${esc(d.name)}" placeholder="e.g. Penny Loafer">
+  <label class="l">SKU / reference (optional)</label><input id="f_sku" value="${esc(d.sku)}" placeholder="e.g. AW-001">
+  <label class="l">Category</label><select id="f_cat" onchange="draft.cat=this.value;readForm();render()">${CATS.map(c => `<option${c===d.cat?" selected":""}>${esc(c)}</option>`).join("")}</select>
+  <label class="l">Collections (tick all that fit)</label><div>${COLS.map(c => `<label class="ck"><input type="checkbox" class="f_col" value="${c[0]}"${d.collections.includes(c[0])?" checked":""}>${c[1]}</label>`).join("")}</div>
+  <label class="l">Price (₦)</label><input id="f_price" type="number" inputmode="numeric" value="${esc(d.price)}">
+  <label class="l">Discount price (optional, must be lower)</label><input id="f_sale" type="number" inputmode="numeric" value="${d.salePrice||""}">
+  <label class="l">Your cost per item (optional, for profit)</label><input id="f_cost" type="number" inputmode="numeric" value="${d.cost||""}">
+  <label class="l">Description</label><textarea id="f_desc" placeholder="One honest description">${esc(d.desc)}</textarea>
+  <label class="l">Colours (comma separated)</label><input id="f_colors" value="${esc(d.colors.join(", "))}" placeholder="Black, Brown">
+  <label class="l">Sizes (comma separated${/Bags|Accessories/.test(d.cat)?"; leave empty for one size":""})</label><input id="f_sizes" value="${esc(d.sizes.join(", "))}" placeholder="${/Bags|Accessories/.test(d.cat)?"leave empty":"40, 41, 42, 43"}">
+  ${/Bags|Accessories/.test(d.cat)?"":'<button class="sm" onclick="readForm();draft.sizes=[\'38\',\'39\',\'40\',\'41\',\'42\',\'43\',\'44\',\'45\'];render()">Fill sizes 38 to 45</button>'}
+  <div style="margin-top:8px"><label class="ck"><input type="checkbox" id="f_stock"${d.stock!==false?" checked":""}>In stock</label><label class="ck"><input type="checkbox" id="f_new"${d.isNew?" checked":""}>New arrival</label><label class="ck"><input type="checkbox" id="f_best"${d.best?" checked":""}>Bestseller</label><label class="ck"><input type="checkbox" id="f_pub"${d.published?" checked":""}>Published (visible on site)</label></div>
+  <label class="l">Photos (up to 3, they play as a slideshow)</label>
+  <div class="thumbs">${show.map((m,i) => `<div class="th"><img src="/api/img/${m}" alt=""><button onclick="rmImg(${i})" aria-label="Remove">✕</button>${i===0?"<em>Main</em>":`<em onclick="mkMain(${i})" style="cursor:pointer">Make main</em>`}</div>`).join("")}</div>
+  ${d.images.length<3?`<input type="file" accept="image/*" multiple onchange="addImgs(this)"><div class="prog"><i id="pg"></i></div>`:'<p class="note">3 photos added. Remove one to add another.</p>'}
+  <p class="msg ${/fail|error|large|only/i.test(imgMsg)?"err":""}" id="imsg">${esc(imgMsg)}</p>
+  <label class="l">Preview</label>${preview(d)}
+  <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="saveProduct()">${d.published?"Save and publish":"Save"}</button><button class="sm" onclick="draft=null;render()">Cancel</button>${d.id?`<button class="sm red" onclick="delProduct()">Delete</button>`:""}</div>
+  <p class="note">Unpublished products are drafts and stay hidden from customers.</p></div>`;
+}
+function preview(d){
+  const sale = d.salePrice>0 && +d.salePrice < +d.price;
+  return `<div class="pv"><div class="im" id="pvim">${d.images.length ? d.images.map((m,i) => `<img class="${i?"":"on"}" src="/api/img/${m}" alt="">`).join("") : ""}</div><div class="note" style="margin-top:6px">${esc(d.cat)}</div><b>${esc(d.name||"Product name")}</b><div>${sale?`<s>${naira(d.price)}</s> ${naira(d.salePrice)}`:naira(d.price||0)}</div><div class="note">${d.colors.length?esc(d.colors.join(", ")):""}${d.sizes.length?" · Sizes "+esc(d.sizes.join(", ")):""}</div></div>`;
+}
+setInterval(() => { const im = document.querySelectorAll("#pvim img"); if(im.length<2) return; let c = [...im].findIndex(x => x.classList.contains("on")); im[c].classList.remove("on"); im[(c+1)%im.length].classList.add("on"); }, 2600);
+const list = v => v.split(",").map(s => s.trim()).filter(Boolean);
+function readForm(){
+  const d = draft; if(!$("f_name")) return;
+  d.name = val("f_name").trim(); d.sku = val("f_sku").trim(); d.cat = val("f_cat"); d.price = val("f_price"); d.salePrice = val("f_sale"); d.cost = val("f_cost"); d.desc = val("f_desc").trim();
+  d.colors = list(val("f_colors")); d.sizes = list(val("f_sizes")); d.stock = $("f_stock").checked; d.isNew = $("f_new").checked; d.best = $("f_best").checked; d.published = $("f_pub").checked;
+  d.collections = [...document.querySelectorAll(".f_col:checked")].map(x => x.value);
+}
+function rmImg(i){ readForm(); draft.images.splice(i,1); render(); }
+function mkMain(i){ readForm(); const [m] = draft.images.splice(i,1); draft.images.unshift(m); render(); }
+async function shrink(f, max, q){
+  const b = await createImageBitmap(f), k = Math.min(1, max/Math.max(b.width,b.height));
+  const c = document.createElement("canvas"); c.width = Math.round(b.width*k); c.height = Math.round(b.height*k);
+  c.getContext("2d").drawImage(b,0,0,c.width,c.height);
+  let o = await new Promise(r => c.toBlob(r,"image/webp",q));
+  if(!o || o.type !== "image/webp") o = await new Promise(r => c.toBlob(r,"image/jpeg",q));
+  return o;
+}
+function upload(blob, onp){
+  return new Promise((res, rej) => {
+    const x = new XMLHttpRequest(); x.open("POST", "/api/admin/image");
+    x.setRequestHeader("authorization", "Bearer "+localStorage.getItem(KEY)); x.setRequestHeader("content-type", blob.type);
+    x.upload.onprogress = e => { if(e.lengthComputable) onp(e.loaded/e.total); };
+    x.onload = () => { let d = {}; try{ d = JSON.parse(x.responseText); }catch(e){} x.status === 200 ? res(d.id) : (x.status === 401 ? (logout(), rej(new Error("Session expired"))) : rej(new Error(d.error || "Upload failed ("+x.status+")"))); };
+    x.onerror = () => rej(new Error("Network error. Check your connection and try again."));
+    x.send(blob);
+  });
+}
+async function addImgs(inp){
+  readForm(); const files = [...inp.files].slice(0, 3-draft.images.length); if(!files.length) return;
+  for(let n=0;n<files.length;n++){
+    const f = files[n]; const set = t => { imgMsg = t; const m = $("imsg"); if(m) m.textContent = t; };
+    try{
+      set("Photo "+(n+1)+" of "+files.length+": preparing…");
+      const blob = await shrink(f, 1000, .8);
+      set("Photo "+(n+1)+" of "+files.length+": uploading ("+Math.round(blob.size/1024)+" KB)…");
+      const id = await upload(blob, p => { const g = $("pg"); if(g) g.style.width = Math.round(p*100)+"%"; });
+      draft.images.push(id); set("Photo "+(n+1)+" uploaded.");
+    }catch(e){ imgMsg = "Upload failed: "+e.message; break; }
+  }
+  const keep = imgMsg; render(); imgMsg = keep; const m = $("imsg"); if(m){ m.textContent = keep; m.className = "msg"+(/fail/i.test(keep)?" err":""); }
+}
+async function saveProduct(){
+  readForm(); const d = draft;
+  if(!d.name){ toast("Please enter a name"); return; }
+  if(!(+d.price > 0)){ toast("Please enter a price"); return; }
+  if(+d.salePrice > 0 && +d.salePrice >= +d.price){ toast("Discount price must be lower than the price"); return; }
+  if(d.published && !d.images.length && !confirm("This product has no photos. Publish anyway?")) return;
+  try{ await post("products", d); const r = await api("products"); P = r.products; draft = null; toast(d.published?"Saved and published":"Saved as draft"); render(); }
+  catch(e){ toast(e.message); }
+}
+async function delProduct(){
+  if(!draft.confirm){ draft.confirm = true; toast("Tap Delete again to confirm"); return; }
+  try{ await api("products/"+draft.id, {method:"DELETE"}); P = P.filter(x => x.id !== draft.id); draft = null; toast("Deleted"); render(); }catch(e){ toast(e.message); }
+}
+
+/* ---------- orders ---------- */
+function vOrders(){
+  const list = O.filter(o => filter==="all" || (o.status==="Pending confirmation" || o.pay==="Awaiting verification"));
+  return `<p class="note">Orders appear here when a customer taps “Send order on WhatsApp”. They are requests. You confirm stock, delivery, payment and status yourself.</p>
+  <div style="margin:8px 0"><button class="tab${filter==="action"?" on":""}" onclick="filter='action';render()">Needs action</button> <button class="tab${filter==="all"?" on":""}" onclick="filter='all';render()">All orders (${O.length})</button></div>
+  ${list.map(oCard).join("") || '<div class="box">No orders here yet.</div>'}`;
+}
+function oCard(o){
+  const r = esc(o.ref), total = o.subtotal + (o.delivery||0), ph = waNum(o.phone);
+  return `<div class="box"><b>${r}</b> <span class="note">${new Date(o.ts+3600000).toISOString().slice(0,16).replace("T"," ")}</span><br><b>${esc(o.name)}</b> · ${esc(o.phone)} ${ph?`<a class="sm" target="_blank" rel="noopener" href="https://wa.me/${ph}">WhatsApp</a>`:""}<br><span class="note">${o.address?esc(o.address):"No delivery location given"}</span>
+  <div style="margin:8px 0">${o.items.map(i => `<div>• ${esc(i.name)}${i.size||i.color?" ("+esc([i.size?"Size "+i.size:"",i.color].filter(Boolean).join(", "))+")":""} x${i.qty} @ ${naira(i.price)}${i.sample?' <span class="badge">sample</span>':""}</div>`).join("")}</div>
+  <div>Item subtotal: <b>${naira(o.subtotal)}</b></div>
+  <label class="l">Delivery charge you confirmed (₦)</label><input id="d_${r}" type="number" inputmode="numeric" value="${o.delivery||0}">
+  <div>Total: <b>${naira(total)}</b></div>
+  <label class="l">Payment status</label><select id="p_${r}">${PAY.map(s => `<option${s===o.pay?" selected":""}>${s}</option>`).join("")}</select>
+  <label class="l">Order status</label><select id="s_${r}">${STATUS.map(s => `<option${s===o.status?" selected":""}>${s}</option>`).join("")}</select>
+  <label class="l">Your notes</label><input id="n_${r}" value="${esc(o.notes||"")}">
+  <button class="btn" onclick="saveOrder('${r}')">Save</button> <button class="sm red" onclick="delOrder('${r}',this)">Delete</button></div>`;
+}
+async function saveOrder(ref){
+  try{ await post("orders/"+ref, {pay:val("p_"+ref), status:val("s_"+ref), delivery:val("d_"+ref), notes:val("n_"+ref)}, "PATCH"); toast("Order saved"); load(); }catch(e){ toast(e.message); }
+}
+async function delOrder(ref, b){
+  if(!b.dataset.c){ b.dataset.c = 1; b.textContent = "Tap again"; return; }
+  try{ await api("orders/"+ref, {method:"DELETE"}); toast("Deleted"); load(); }catch(e){ toast(e.message); }
+}
+
+/* ---------- expenses ---------- */
+function vExpenses(){
+  return `<div class="box"><b>Add an expense</b><label class="l">Type</label><select id="e_cat">${EXP.map(c => `<option>${c}</option>`).join("")}</select><label class="l">Amount (₦)</label><input id="e_amt" type="number" inputmode="numeric"><label class="l">Note</label><input id="e_note" placeholder="e.g. Bus fare to market"><label class="l">Date</label><input id="e_day" type="date" value="${today()}"><button class="btn" onclick="addExp()">Save expense</button></div>
+  <div class="box">${X.map(e => `<div class="row"><div class="g"><b>${esc(e.cat)}</b> · ${naira(e.amount)}<br><span class="note">${esc(e.note)} · ${esc(e.day)}</span></div><button class="sm red" onclick="delExp(${e.id})">✕</button></div>`).join("") || '<p class="note">No expenses yet.</p>'}</div>`;
+}
+async function addExp(){ if(!(+val("e_amt")>0)){ toast("Enter an amount"); return; } try{ await post("expenses",{cat:val("e_cat"),amount:val("e_amt"),note:val("e_note"),day:val("e_day")}); toast("Expense saved"); load(); }catch(e){ toast(e.message); } }
+async function delExp(id){ try{ await api("expenses/"+id,{method:"DELETE"}); load(); }catch(e){ toast(e.message); } }
+
+/* ---------- contacts ---------- */
+function vContacts(){
+  const ok = C.subs.filter(s => s.consent && !s.unsub), mails = ok.map(s => s.email);
+  return `<p class="note">Newsletter subscribers and order contacts are kept separately.</p>
+  <div class="box"><b>Newsletter subscribers (${ok.length})</b>${mails.length?`<br><a class="sm" href="mailto:?bcc=${esc(mails.join(","))}&subject=${encodeURIComponent("News from AWOMÉ")}">Email all subscribers</a>`:""}
+  ${C.subs.map(s => `<div class="row"><div class="g"><b>${esc(s.name||"No name")}</b> ${s.unsub?'<span class="badge r">Unsubscribed</span>':'<span class="badge g">Consented</span>'}<br><span class="note">${esc(s.email)}</span></div><button class="sm" onclick="unsub('${esc(s.email)}',${s.unsub?0:1})">${s.unsub?"Resubscribe":"Unsubscribe"}</button></div>`).join("") || '<p class="note">None yet.</p>'}</div>
+  <div class="box"><b>Customers who ordered (${C.buyers.length})</b>${C.buyers.map(b => `<div class="row"><div class="g"><b>${esc(b.name)}</b> <span class="note">${b.n} order${b.n>1?"s":""}</span><br><span class="note">${esc(b.phone)}</span></div><a class="sm" target="_blank" rel="noopener" href="https://wa.me/${waNum(b.phone)}">WhatsApp</a></div>`).join("") || '<p class="note">None yet.</p>'}</div>
+  <button class="sm" onclick="csv()">Export contacts CSV</button>`;
+}
+async function unsub(email,u){ try{ await post("contacts/unsub",{email,unsub:u}); load(); }catch(e){ toast(e.message); } }
+function csv(){
+  const q = s => '"'+String(s==null?"":s).replace(/"/g,'""')+'"';
+  let t = "Type,Name,Email,Phone,Status\n";
+  C.subs.forEach(s => t += ["Subscriber",s.name,s.email,"",s.unsub?"Unsubscribed":"Consented"].map(q).join(",")+"\n");
+  C.buyers.forEach(b => t += ["Customer",b.name,"",b.phone,b.n+" orders"].map(q).join(",")+"\n");
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t],{type:"text/csv"})); a.download = "awome-contacts.csv"; a.click();
+}
+
+/* ---------- site ---------- */
+function vSite(){
+  const row = (k,label) => { const id = ST["img_"+k]; return `<div class="row">${id?`<img src="/api/img/${id}" alt="">`:'<div class="ph"></div>'}<div class="g"><b>${label}</b><div class="prog"><i id="sp_${k}"></i></div><div class="msg" id="sm_${k}"></div></div><div><input type="file" accept="image/*" style="width:130px;font-size:12px" onchange="upSite('${k}',this)">${id?`<button class="sm red" onclick="clearSite('${k}')">Remove</button>`:""}</div></div>`; };
+  return `<div class="box"><b>Contact details</b><label class="l">WhatsApp number (orders go here)</label><input id="s_phone" type="tel" value="${esc(ST.phone||"")}" placeholder="09127274881"><label class="l">Business email</label><input id="s_email" type="email" value="${esc(ST.email||"")}"><label class="l">Instagram link</label><input id="s_insta" value="${esc(ST.insta||"")}" placeholder="https://instagram.com/…">
+  <label class="ck"><input type="checkbox" id="s_samples"${ST.showSamples!=="0"?" checked":""}>Show sample products on the site</label><br><button class="btn" onclick="saveSite()">Save details</button></div>
+  <div class="box"><b>Website photos</b><p class="note">Hero is the big first picture. Without a photo, the site uses its default image.</p>${row("hero","Homepage hero")}${row("campaign","Campaign section")}${CATS.map(c => row(SLUG(c), c)).join("")}</div>`;
+}
+async function saveSite(){
+  try{ await post("settings",{phone:val("s_phone").trim(), email:val("s_email").trim(), insta:val("s_insta").trim(), showSamples:$("s_samples").checked?"1":"0"}); toast("Saved"); load(); }catch(e){ toast(e.message); }
+}
+async function upSite(k, inp){
+  const f = inp.files[0]; if(!f) return; const m = $("sm_"+k);
+  try{
+    m.textContent = "Preparing…"; const blob = await shrink(f, k==="hero"||k==="campaign"?1400:900, .8);
+    m.textContent = "Uploading ("+Math.round(blob.size/1024)+" KB)…";
+    const id = await upload(blob, p => { const g = $("sp_"+k); if(g) g.style.width = Math.round(p*100)+"%"; });
+    await post("settings", {["img_"+k]:id}); toast("Photo saved"); load();
+  }catch(e){ m.textContent = "Failed: "+e.message; m.className = "msg err"; }
+}
+async function clearSite(k){ try{ await post("settings",{["img_"+k]:""}); load(); }catch(e){ toast(e.message); } }
+
+show();
+</script>
+</body>
+</html>
