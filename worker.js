@@ -13,6 +13,7 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER, day TEXT, vid TEXT, type TEXT, src TEXT, label TEXT)",
   "CREATE TABLE IF NOT EXISTS subs(email TEXT PRIMARY KEY, name TEXT, ts INTEGER, consent INTEGER DEFAULT 1, unsub INTEGER DEFAULT 0)",
   "CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)",
+  "CREATE TABLE IF NOT EXISTS auth(k TEXT PRIMARY KEY, v TEXT)",
   "CREATE TABLE IF NOT EXISTS attempts(ip TEXT, ts INTEGER)",
   "CREATE INDEX IF NOT EXISTS ev_ts ON events(ts, type)"
 ];
@@ -34,22 +35,45 @@ async function hmac(key, msg){
 }
 const safeEq = (a,b) => { if(a.length !== b.length) return false; let r = 0; for(let i=0;i<a.length;i++) r |= a.charCodeAt(i)^b.charCodeAt(i); return r === 0; };
 const pwOf = env => { if(env.ADMIN_PASSWORD) return env.ADMIN_PASSWORD; const k = Object.keys(env).find(x => x.toUpperCase().replace(/[^A-Z]/g,"") === "ADMINPASSWORD"); return k ? env[k] : ""; };
-const secret = env => env.SESSION_SECRET || pwOf(env);
-async function mkToken(env){ const exp = now() + 30*86400000; return exp+"."+await hmac(secret(env), "admin."+exp); }
+const SETUP_CODE_DEFAULT = "AW-NCYE-V4CQ-6VNY";
+const authGet = (env, k) => env.DB.prepare("SELECT v FROM auth WHERE k=?").bind(k).first("v");
+const authSet = (env, k, v) => env.DB.prepare("INSERT INTO auth(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").bind(k, v).run();
+async function hasPassword(env){ return !!pwOf(env) || !!(await authGet(env, "hash")); }
+async function secretOf(env){ return env.SESSION_SECRET || pwOf(env) || ("db."+(await authGet(env,"salt"))+(await authGet(env,"hash"))); }
+async function checkPw(env, given){
+  const e = pwOf(env);
+  if(e) return safeEq(await hmac("pw", given), await hmac("pw", e));
+  const salt = await authGet(env, "salt"), hash = await authGet(env, "hash");
+  return !!hash && safeEq(await hmac(salt, given), hash);
+}
+async function setPw(env, pw){ const salt = rand(16); await authSet(env, "salt", salt); await authSet(env, "hash", await hmac(salt, pw)); }
+async function mkToken(env){ const exp = now() + 30*86400000; return exp+"."+await hmac(await secretOf(env), "admin."+exp); }
 async function okToken(env, req){
   const t = (req.headers.get("authorization")||"").replace(/^Bearer /,""), [exp,sig] = t.split(".");
   if(!exp || !sig || +exp < now()) return false;
-  return safeEq(sig, await hmac(secret(env), "admin."+exp));
+  return safeEq(sig, await hmac(await secretOf(env), "admin."+exp));
 }
-async function login(req, env){
-  if(!pwOf(env)) return J({error:"ADMIN_PASSWORD is not set in Cloudflare yet."}, 500);
-  const ip = req.headers.get("cf-connecting-ip") || "x", b = await req.json().catch(() => ({}));
+async function throttle(env, ip){
   await env.DB.prepare("DELETE FROM attempts WHERE ts<?").bind(now()-900000).run();
-  const c = await env.DB.prepare("SELECT COUNT(*) c FROM attempts WHERE ip=?").bind(ip).first("c");
-  if(c >= 8) return J({error:"Too many attempts. Try again in 15 minutes."}, 429);
-  const ok = safeEq(await hmac("pw", String(b.password||"")), await hmac("pw", pwOf(env)));
-  if(!ok){ await env.DB.prepare("INSERT INTO attempts(ip,ts) VALUES(?,?)").bind(ip, now()).run(); return J({error:"Wrong password"}, 401); }
+  return (await env.DB.prepare("SELECT COUNT(*) c FROM attempts WHERE ip=?").bind(ip).first("c")) >= 8;
+}
+const fail = (env, ip) => env.DB.prepare("INSERT INTO attempts(ip,ts) VALUES(?,?)").bind(ip, now()).run();
+async function login(req, env){
+  if(!(await hasPassword(env))) return J({error:"Admin is not set up yet.", needsSetup:true}, 409);
+  const ip = req.headers.get("cf-connecting-ip") || "x", b = await req.json().catch(() => ({}));
+  if(await throttle(env, ip)) return J({error:"Too many attempts. Try again in 15 minutes."}, 429);
+  if(!(await checkPw(env, String(b.password||"")))){ await fail(env, ip); return J({error:"Wrong password"}, 401); }
   await env.DB.prepare("DELETE FROM attempts WHERE ip=?").bind(ip).run();
+  return J({token: await mkToken(env)});
+}
+async function setup(req, env){
+  if(await hasPassword(env)) return J({error:"Admin is already set up."}, 409);
+  const ip = req.headers.get("cf-connecting-ip") || "x", b = await req.json().catch(() => ({}));
+  if(await throttle(env, ip)) return J({error:"Too many attempts. Try again in 15 minutes."}, 429);
+  if(!safeEq(await hmac("c", String(b.code||"")), await hmac("c", env.SETUP_CODE || SETUP_CODE_DEFAULT))){ await fail(env, ip); return J({error:"Wrong setup code"}, 401); }
+  const pw = String(b.password||"");
+  if(pw.length < 10) return J({error:"Use at least 10 characters"}, 400);
+  await setPw(env, pw);
   return J({token: await mkToken(env)});
 }
 
@@ -193,6 +217,13 @@ async function admin(req, env, url, path){
     return J({subs:s.results, buyers:o.results});
   }
   if(path === "contacts/unsub" && m === "POST"){ const b = await body(); await q("UPDATE subs SET unsub=? WHERE email=?", b.unsub ? 1 : 0, str(b.email,120).toLowerCase()).run(); return J({ok:true}); }
+  if(path === "password" && m === "POST"){
+    const b = await body();
+    if(pwOf(env)) return J({error:"Your password is set in Cloudflare settings. Change it there."}, 400);
+    if(!(await checkPw(env, String(b.current||"")))) return J({error:"Current password is wrong"}, 401);
+    const np = String(b.next||""); if(np.length < 10) return J({error:"Use at least 10 characters"}, 400);
+    await setPw(env, np); return J({ok:true, token: await mkToken(env)});
+  }
   if(path === "summary" && m === "GET") return summary(env, Math.max(1, Math.min(365, +url.searchParams.get("days") || 30)));
   return J({error:"Not found"}, 404);
 }
@@ -231,7 +262,7 @@ export default {
   async fetch(req, env){
     const url = new URL(req.url), p = url.pathname;
     if(!p.startsWith("/api/")) return env.ASSETS.fetch(req);
-    if(p === "/api/health") return J({worker:true, database:!!env.DB, assets:!!env.ASSETS, adminPasswordFound:!!pwOf(env), settingNamesSeen:Object.keys(env)});
+    if(p === "/api/health") return J({worker:true, database:!!env.DB, assets:!!env.ASSETS, adminPasswordFound:!!pwOf(env), adminSetUpInDatabase:await (async()=>{ try{ await init(env); return !!(await authGet(env,"hash")); }catch(e){ return false; } })(), settingNamesSeen:Object.keys(env)});
     try{
       await init(env);
       const m = req.method;
@@ -241,8 +272,10 @@ export default {
       if(p === "/api/subscribe" && m === "POST") return await subscribe(req, env);
       if(p.startsWith("/api/img/") && m === "GET") return await img(env, p.slice(9), req);
       if(p === "/api/login" && m === "POST") return await login(req, env);
+      if(p === "/api/setup-status" && m === "GET") return J({needsSetup: !(await hasPassword(env))});
+      if(p === "/api/setup" && m === "POST") return await setup(req, env);
       if(p.startsWith("/api/admin/")){
-        if(!pwOf(env)) return J({error:"ADMIN_PASSWORD is not set in Cloudflare yet."}, 500);
+        if(!(await hasPassword(env))) return J({error:"Admin is not set up yet. Open /admin to set a password."}, 503);
         if(!(await okToken(env, req))) return J({error:"Unauthorized"}, 401);
         return await admin(req, env, url, p.slice(11));
       }

@@ -79,13 +79,28 @@ async function api(path, opt = {}){
 }
 const post = (p,b,m) => api(p, {method:m||"POST", body:JSON.stringify(b)});
 
-/* ---------- login ---------- */
-function show(){
+/* ---------- login / first-time setup ---------- */
+async function show(){
   if(!localStorage.getItem(KEY)){
-    $("app").innerHTML = `<div class="top"><span class="logo">AWOMÉ</span></div><div class="box"><h2>Owner login</h2><p class="note">Only the owner can open this area.</p><label class="l">Password</label><input id="pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"><button class="btn" onclick="doLogin()">Log in</button><p class="msg err" id="lerr"></p></div>`;
+    let need = false;
+    try{ const r = await fetch("/api/setup-status"); need = (await r.json()).needsSetup === true; }catch(e){}
+    $("app").innerHTML = need
+      ? `<div class="top"><span class="logo">AWOMÉ</span></div><div class="box"><h2>Set up your Admin</h2><p class="note">First time only. Enter your setup code and choose a password (at least 10 characters).</p><label class="l">Setup code</label><input id="sc" autocomplete="off"><label class="l">New password</label><input id="sp1" type="password" autocomplete="new-password"><label class="l">Repeat password</label><input id="sp2" type="password" autocomplete="new-password" onkeydown="if(event.key==='Enter')doSetup()"><button class="btn" onclick="doSetup()">Create my Admin</button><p class="msg err" id="lerr"></p></div>`
+      : `<div class="top"><span class="logo">AWOMÉ</span></div><div class="box"><h2>Owner login</h2><p class="note">Only the owner can open this area.</p><label class="l">Password</label><input id="pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"><button class="btn" onclick="doLogin()">Log in</button><p class="msg err" id="lerr"></p></div>`;
     return;
   }
   render(); load();
+}
+async function doSetup(){
+  const e = $("lerr"); e.textContent = "";
+  if(val("sp1") !== val("sp2")){ e.textContent = "The two passwords do not match"; return; }
+  if(val("sp1").length < 10){ e.textContent = "Use at least 10 characters"; return; }
+  try{
+    const r = await fetch("/api/setup", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({code:val("sc").trim(), password:val("sp1")})});
+    const d = await r.json().catch(() => ({}));
+    if(!r.ok){ e.textContent = d.error || "Setup failed"; return; }
+    localStorage.setItem(KEY, d.token); toast("Admin created"); show();
+  }catch(x){ e.textContent = "Could not reach the server. Check your connection."; }
 }
 async function doLogin(){
   $("lerr").textContent = "";
@@ -95,6 +110,10 @@ async function doLogin(){
     if(!r.ok){ $("lerr").textContent = d.error || "Login failed"; return; }
     localStorage.setItem(KEY, d.token); show();
   }catch(e){ $("lerr").textContent = "Could not reach the server. Check your connection."; }
+}
+async function changePw(){
+  if(val("cp_new") !== val("cp_new2")){ toast("The new passwords do not match"); return; }
+  try{ const d = await post("password", {current:val("cp_old"), next:val("cp_new")}); localStorage.setItem(KEY, d.token); toast("Password changed"); render(); }catch(e){ toast(e.message); }
 }
 
 /* ---------- data ---------- */
@@ -282,6 +301,7 @@ function vSite(){
   const row = (k,label) => { const id = ST["img_"+k]; return `<div class="row">${id?`<img src="/api/img/${id}" alt="">`:'<div class="ph"></div>'}<div class="g"><b>${label}</b><div class="prog"><i id="sp_${k}"></i></div><div class="msg" id="sm_${k}"></div></div><div><input type="file" accept="image/*" style="width:130px;font-size:12px" onchange="upSite('${k}',this)">${id?`<button class="sm red" onclick="clearSite('${k}')">Remove</button>`:""}</div></div>`; };
   return `<div class="box"><b>Contact details</b><label class="l">WhatsApp number (orders go here)</label><input id="s_phone" type="tel" value="${esc(ST.phone||"")}" placeholder="09127274881"><label class="l">Business email</label><input id="s_email" type="email" value="${esc(ST.email||"")}"><label class="l">Instagram link</label><input id="s_insta" value="${esc(ST.insta||"")}" placeholder="https://instagram.com/…">
   <label class="ck"><input type="checkbox" id="s_samples"${ST.showSamples!=="0"?" checked":""}>Show sample products on the site</label><br><button class="btn" onclick="saveSite()">Save details</button></div>
+  <div class="box"><b>Change password</b><label class="l">Current password</label><input id="cp_old" type="password" autocomplete="current-password"><label class="l">New password (at least 10 characters)</label><input id="cp_new" type="password" autocomplete="new-password"><label class="l">Repeat new password</label><input id="cp_new2" type="password" autocomplete="new-password"><button class="btn dark" onclick="changePw()">Change password</button></div>
   <div class="box"><b>Website photos</b><p class="note">Hero is the big first picture. Without a photo, the site uses its default image.</p>${row("hero","Homepage hero")}${row("campaign","Campaign section")}${CATS.map(c => row(SLUG(c), c)).join("")}</div>`;
 }
 async function saveSite(){
