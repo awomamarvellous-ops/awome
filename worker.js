@@ -33,7 +33,8 @@ async function hmac(key, msg){
   return [...new Uint8Array(await crypto.subtle.sign("HMAC", k, enc.encode(msg)))].map(b => b.toString(16).padStart(2,"0")).join("");
 }
 const safeEq = (a,b) => { if(a.length !== b.length) return false; let r = 0; for(let i=0;i<a.length;i++) r |= a.charCodeAt(i)^b.charCodeAt(i); return r === 0; };
-const secret = env => env.SESSION_SECRET || env.ADMIN_PASSWORD;
+const pwOf = env => { if(env.ADMIN_PASSWORD) return env.ADMIN_PASSWORD; const k = Object.keys(env).find(x => x.toUpperCase().replace(/[^A-Z]/g,"") === "ADMINPASSWORD"); return k ? env[k] : ""; };
+const secret = env => env.SESSION_SECRET || pwOf(env);
 async function mkToken(env){ const exp = now() + 30*86400000; return exp+"."+await hmac(secret(env), "admin."+exp); }
 async function okToken(env, req){
   const t = (req.headers.get("authorization")||"").replace(/^Bearer /,""), [exp,sig] = t.split(".");
@@ -41,12 +42,12 @@ async function okToken(env, req){
   return safeEq(sig, await hmac(secret(env), "admin."+exp));
 }
 async function login(req, env){
-  if(!env.ADMIN_PASSWORD) return J({error:"ADMIN_PASSWORD is not set in Cloudflare yet."}, 500);
+  if(!pwOf(env)) return J({error:"ADMIN_PASSWORD is not set in Cloudflare yet."}, 500);
   const ip = req.headers.get("cf-connecting-ip") || "x", b = await req.json().catch(() => ({}));
   await env.DB.prepare("DELETE FROM attempts WHERE ts<?").bind(now()-900000).run();
   const c = await env.DB.prepare("SELECT COUNT(*) c FROM attempts WHERE ip=?").bind(ip).first("c");
   if(c >= 8) return J({error:"Too many attempts. Try again in 15 minutes."}, 429);
-  const ok = safeEq(await hmac("pw", String(b.password||"")), await hmac("pw", env.ADMIN_PASSWORD));
+  const ok = safeEq(await hmac("pw", String(b.password||"")), await hmac("pw", pwOf(env)));
   if(!ok){ await env.DB.prepare("INSERT INTO attempts(ip,ts) VALUES(?,?)").bind(ip, now()).run(); return J({error:"Wrong password"}, 401); }
   await env.DB.prepare("DELETE FROM attempts WHERE ip=?").bind(ip).run();
   return J({token: await mkToken(env)});
@@ -230,6 +231,7 @@ export default {
   async fetch(req, env){
     const url = new URL(req.url), p = url.pathname;
     if(!p.startsWith("/api/")) return env.ASSETS.fetch(req);
+    if(p === "/api/health") return J({worker:true, database:!!env.DB, assets:!!env.ASSETS, adminPasswordFound:!!pwOf(env), settingNamesSeen:Object.keys(env)});
     try{
       await init(env);
       const m = req.method;
@@ -240,7 +242,7 @@ export default {
       if(p.startsWith("/api/img/") && m === "GET") return await img(env, p.slice(9), req);
       if(p === "/api/login" && m === "POST") return await login(req, env);
       if(p.startsWith("/api/admin/")){
-        if(!env.ADMIN_PASSWORD) return J({error:"ADMIN_PASSWORD is not set in Cloudflare yet."}, 500);
+        if(!pwOf(env)) return J({error:"ADMIN_PASSWORD is not set in Cloudflare yet."}, 500);
         if(!(await okToken(env, req))) return J({error:"Unauthorized"}, 401);
         return await admin(req, env, url, p.slice(11));
       }
