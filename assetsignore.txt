@@ -1,0 +1,7 @@
+worker.js
+wrangler.jsonc
+.assetsignore
+SETUP.md
+SETUP-WORKER.md
+_worker.js
+_routes.json
