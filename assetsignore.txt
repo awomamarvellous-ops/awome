@@ -3,5 +3,7 @@ wrangler.jsonc
 .assetsignore
 SETUP.md
 SETUP-WORKER.md
-_worker.js
-_routes.json
+UPDATE.md
+.git
+.wrangler
+node_modules

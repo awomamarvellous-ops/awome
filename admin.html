@@ -46,6 +46,9 @@ label.l{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--m
 #toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,30px);background:var(--ink);color:var(--onink);padding:12px 20px;opacity:0;transition:.3s;z-index:50;pointer-events:none;max-width:90vw;text-align:center;font-size:13px}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 .note{font-size:12px;color:var(--mut)}
+.imgb{margin:6px 0 10px;padding:10px;border:1px dashed var(--line)}
+.chk{margin-bottom:12px}.chk div{padding:5px 0;font-size:13px}.chk .d{color:var(--green)}
+.ta{min-height:110px}
 </style>
 </head>
 <body>
@@ -53,134 +56,158 @@ label.l{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--m
 <div id="toast"></div>
 <script>
 const KEY = "awome_admin";
-const CATS = ["Sneakers","Loafers","Casual Shoes","Formal Shoes","Sandals & Slides","Bags","Accessories"];
+const GROUPS = {"Footwear":["Sneakers","Loafers","Casual Shoes","Formal Shoes","Sandals & Slides","Boots"],"Bags":["Tote Bags","Crossbody Bags","Backpacks","Bags"],"Accessories":["Belts","Watches","Wallets & Cardholders","Sunglasses","Caps & Hats","Accessories"]};
+const CATS = Object.values(GROUPS).flat();
 const COLS = [["campus","Campus Life"],["city","City Life"],["corporate","Soft Corporate"],["outside","Outside Energy"],["everywhere","Everywhere"]];
 const PAY = ["Unpaid","Awaiting verification","Verified","Refunded"];
 const STATUS = ["Pending confirmation","Awaiting payment","Processing","Dispatched","Delivered","Cancelled"];
 const EXP = ["Travel","Packaging","Stock / Materials","Ads","Delivery cost","Other"];
-const SLUG = s => s.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+const SLUG = s => String(s).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
 const $ = id => document.getElementById(id);
 const esc = s => String(s==null?"":s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const naira = n => "₦"+(Math.round(+n||0)).toLocaleString();
 const val = id => ($(id)||{}).value || "";
 const today = () => new Date(Date.now()+3600000).toISOString().slice(0,10);
+const when = t => new Date(t+3600000).toISOString().slice(0,16).replace("T"," ");
 const waNum = n => { let d = String(n||"").replace(/\D/g,""); if(d.startsWith("0")) d = "234"+d.slice(1); return d; };
-let tab = "overview", days = 30, S = {}, P = [], O = [], X = [], C = {subs:[],buyers:[]}, ST = {}, draft = null, filter = "action", imgMsg = "", busy = false;
-function toast(t){ const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2600); }
-function logout(){ localStorage.removeItem(KEY); draft = null; show(); }
+let ME = null, tab = "overview", days = 30, S = {}, P = [], O = [], X = [], C = {subs:[],buyers:[]}, ST = {}, NF = {}, TEAM = [], AUD = [], SES = [], draft = null, filter = "action", need2fa = false, tfa = null, idle = 0;
+function toast(t){ const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove("on"), 2800); }
+function logout(){ const t = localStorage.getItem(KEY); if(t) fetch("/api/admin/logout",{method:"POST",headers:{authorization:"Bearer "+t}}).catch(()=>{}); localStorage.removeItem(KEY); ME = null; draft = null; show(); }
 async function api(path, opt = {}){
   const h = {authorization:"Bearer "+localStorage.getItem(KEY), ...(opt.headers||{})};
   if(typeof opt.body === "string") h["content-type"] = "application/json";
   const r = await fetch("/api/admin/"+path, {...opt, headers:h});
-  if(r.status === 401){ logout(); throw new Error("Session expired. Please log in again."); }
+  if(r.status === 401){ localStorage.removeItem(KEY); ME = null; show(); throw new Error("Session ended. Please log in again."); }
   const d = await r.json().catch(() => ({}));
   if(!r.ok) throw new Error(d.error || "Request failed ("+r.status+")");
   return d;
 }
-const post = (p,b,m) => api(p, {method:m||"POST", body:JSON.stringify(b)});
+const post = (p,b,m) => api(p, {method:m||"POST", body:JSON.stringify(b||{})});
+/* auto log-out after 30 minutes without activity */
+["click","keydown","touchstart"].forEach(e => addEventListener(e, () => idle = Date.now(), {passive:true}));
+setInterval(() => { if(localStorage.getItem(KEY) && Date.now()-idle > 30*60000){ toast("Logged out after 30 minutes of inactivity"); logout(); } }, 30000);
 
-/* ---------- login / first-time setup ---------- */
+/* ---------- login / setup ---------- */
 async function show(){
+  idle = Date.now();
   if(!localStorage.getItem(KEY)){
     let need = false;
-    try{ const r = await fetch("/api/setup-status"); need = (await r.json()).needsSetup === true; }catch(e){}
+    try{ need = (await (await fetch("/api/setup-status")).json()).needsSetup === true; }catch(e){}
+    const top = `<div class="top"><span class="logo">AWOMÉ</span></div>`;
     $("app").innerHTML = need
-      ? `<div class="top"><span class="logo">AWOMÉ</span></div><div class="box"><h2>Set up your Admin</h2><p class="note">First time only. Enter your setup code and choose a password (at least 10 characters).</p><label class="l">Setup code</label><input id="sc" autocomplete="off"><label class="l">New password</label><input id="sp1" type="password" autocomplete="new-password"><label class="l">Repeat password</label><input id="sp2" type="password" autocomplete="new-password" onkeydown="if(event.key==='Enter')doSetup()"><button class="btn" onclick="doSetup()">Create my Admin</button><p class="msg err" id="lerr"></p></div>`
-      : `<div class="top"><span class="logo">AWOMÉ</span></div><div class="box"><h2>Owner login</h2><p class="note">Only the owner can open this area.</p><label class="l">Password</label><input id="pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"><button class="btn" onclick="doLogin()">Log in</button><p class="msg err" id="lerr"></p></div>`;
+      ? top+`<div class="box"><h2>Set up your Admin</h2><p class="note">First time only. Enter your setup code and choose a strong password (at least 12 characters). You are the owner and can add staff afterwards.</p><label class="l">Setup code</label><input id="sc" autocomplete="off"><label class="l">New password</label><input id="sp1" type="password" autocomplete="new-password"><label class="l">Repeat password</label><input id="sp2" type="password" autocomplete="new-password" onkeydown="if(event.key==='Enter')doSetup()"><button class="btn" onclick="doSetup()">Create my Admin</button><p class="msg err" id="lerr"></p></div>`
+      : top+`<div class="box"><h2>Login</h2><label class="l">Username</label><input id="un" value="${esc(localStorage.getItem("awome_user")||"owner")}" autocomplete="username" autocapitalize="none"><label class="l">Password</label><input id="pw" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">${need2fa?`<label class="l">6-digit code from your authenticator app</label><input id="cd" inputmode="numeric" maxlength="6" autocomplete="one-time-code" onkeydown="if(event.key==='Enter')doLogin()">`:""}<button class="btn" onclick="doLogin()">Log in</button><p class="msg err" id="lerr"></p></div>`;
     return;
   }
-  render(); load();
+  try{ ME = await api("me"); }catch(e){ return; }
+  if(!ME.role) return;
+  tab = ME.role === "owner" ? "overview" : "orders"; render(); load();
 }
 async function doSetup(){
   const e = $("lerr"); e.textContent = "";
   if(val("sp1") !== val("sp2")){ e.textContent = "The two passwords do not match"; return; }
-  if(val("sp1").length < 10){ e.textContent = "Use at least 10 characters"; return; }
   try{
-    const r = await fetch("/api/setup", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({code:val("sc").trim(), password:val("sp1")})});
-    const d = await r.json().catch(() => ({}));
-    if(!r.ok){ e.textContent = d.error || "Setup failed"; return; }
-    localStorage.setItem(KEY, d.token); toast("Admin created"); show();
-  }catch(x){ e.textContent = "Could not reach the server. Check your connection."; }
+    const r = await fetch("/api/setup",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({code:val("sc").trim(),password:val("sp1")})});
+    const d = await r.json().catch(() => ({})); if(!r.ok){ e.textContent = d.error || "Setup failed"; return; }
+    localStorage.setItem(KEY, d.token); show();
+  }catch(x){ e.textContent = "Could not reach the server."; }
 }
 async function doLogin(){
-  $("lerr").textContent = "";
+  const e = $("lerr"); e.textContent = "";
   try{
-    const r = await fetch("/api/login", {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({password:val("pw")})});
+    const r = await fetch("/api/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({username:val("un").trim(),password:val("pw"),code:val("cd").trim()})});
     const d = await r.json().catch(() => ({}));
-    if(!r.ok){ $("lerr").textContent = d.error || "Login failed"; return; }
-    localStorage.setItem(KEY, d.token); show();
-  }catch(e){ $("lerr").textContent = "Could not reach the server. Check your connection."; }
-}
-async function changePw(){
-  if(val("cp_new") !== val("cp_new2")){ toast("The new passwords do not match"); return; }
-  try{ const d = await post("password", {current:val("cp_old"), next:val("cp_new")}); localStorage.setItem(KEY, d.token); toast("Password changed"); render(); }catch(e){ toast(e.message); }
+    if(!r.ok){
+      if(d.need2fa && !need2fa){ need2fa = true; const u = val("un"), p = val("pw"); await show(); $("un").value = u; $("pw").value = p; $("cd").focus(); $("lerr").textContent = d.error; return; }
+      e.textContent = d.error || "Login failed"; return;
+    }
+    need2fa = false; localStorage.setItem("awome_user", val("un").trim()); localStorage.setItem(KEY, d.token); show();
+  }catch(x){ e.textContent = "Could not reach the server. Check your connection."; }
 }
 
 /* ---------- data ---------- */
 async function load(){
+  if(!ME) return; const own = ME.role === "owner";
   try{
-    const [s, p, o, x, c, st] = await Promise.all([api("summary?days="+days), api("products"), api("orders"), api("expenses"), api("contacts"), api("settings")]);
-    S = s; P = p.products; O = o.orders; X = x.expenses; C = c; ST = st.settings; render();
+    const jobs = [api("products"), api("orders")];
+    if(own) jobs.push(api("summary?days="+days), api("expenses"), api("contacts"), api("settings"), api("notify"), api("users"), api("audit"), api("sessions"));
+    const r = await Promise.all(jobs);
+    P = r[0].products; O = r[1].orders;
+    if(own){ S = r[2]; X = r[3].expenses; C = r[4]; ST = r[5].settings; NF = r[6]; TEAM = r[7].users; AUD = r[8].audit; SES = r[9].sessions; }
+    render();
   }catch(e){ toast(e.message); }
 }
 function render(){
-  if(!localStorage.getItem(KEY)) return;
-  const waiting = S.waiting || 0, tabs = ["overview","products","orders","expenses","contacts","site"];
+  if(!localStorage.getItem(KEY) || !ME) return;
+  const own = ME.role === "owner", waiting = O.filter(o => o.status==="Pending confirmation" || o.pay==="Awaiting verification").length;
+  const tabs = own ? ["overview","orders","products","contacts","expenses","alerts","site","team","security"] : ["orders","products","security"];
   $("app").innerHTML = `<div class="top"><span class="logo">AWOMÉ</span><span><a class="sm" href="/" target="_blank">View site</a> <button class="sm" onclick="logout()">Log out</button></span></div>
+  <p class="note" style="margin-bottom:8px">Signed in as <b>${esc(ME.username)}</b> (${ME.role})</p>
   <div class="tabs">${tabs.map(t => `<button class="tab${t===tab?" on":""}" onclick="setTab('${t}')">${t}${t==="orders"&&waiting?" ("+waiting+")":""}</button>`).join("")}</div>` +
-  ({overview:vOverview, products:vProducts, orders:vOrders, expenses:vExpenses, contacts:vContacts, site:vSite}[tab])();
+  ({overview:vOverview, products:vProducts, orders:vOrders, expenses:vExpenses, contacts:vContacts, site:vSite, alerts:vAlerts, team:vTeam, security:vSecurity}[tab])();
 }
-function setTab(t){ tab = t; draft = null; render(); }
-function soft(){ const a = document.activeElement; if(a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return; render(); }
+function setTab(t){ tab = t; draft = null; render(); window.scrollTo(0,0); }
 
 /* ---------- overview ---------- */
 function vOverview(){
   if(!S.finance) return '<div class="box">Loading…</div>';
   const f = S.finance, pct = x => (S.visitors ? Math.round(x/S.visitors*100) : 0);
   const bar = (label, n) => `<div class="bar"><i style="width:${pct(n)}%"></i><span>${label}: ${n} (${pct(n)}%)</span></div>`;
-  return `<div class="box"><label class="l">Period</label><select onchange="days=+this.value;load()">${[7,30,90,365].map(d => `<option value="${d}"${d===days?" selected":""}>Last ${d} days</option>`).join("")}</select></div>
+  const steps = [["Add your first real product",P.some(p=>p.published)],["Upload your homepage photo (Site tab)",!!ST.img_hero],["Check your WhatsApp number (Site tab)",!!ST.phone],["Turn on order alerts on your phone (Alerts tab)",!!NF.configured],["Turn on 2-step login (Security tab)",!!ME.totp]];
+  const left = steps.filter(s => !s[1]).length;
+  return (left ? `<div class="box chk"><b>Getting started (${steps.length-left}/${steps.length})</b>${steps.map(s => `<div class="${s[1]?"d":""}">${s[1]?"✓":"○"} ${s[0]}</div>`).join("")}</div>` : "") +
+  `<div class="box"><label class="l">Period</label><select onchange="days=+this.value;load()">${[7,30,90,365].map(d => `<option value="${d}"${d===days?" selected":""}>Last ${d} days</option>`).join("")}</select></div>
   <h3>Website visitors</h3><div class="kpis"><div class="kpi"><small>Visitors</small><b>${S.visitors}</b></div><div class="kpi"><small>Visits</small><b>${S.visits}</b></div><div class="kpi"><small>Orders sent on WhatsApp</small><b>${S.senders}</b></div><div class="kpi"><small>Conversion rate</small><b>${(S.conversion*100).toFixed(1)}%</b></div></div>
   <div class="box"><b>How far visitors go</b><p class="note">Visitors who sent an order ÷ all visitors. A sent order is a request, not a confirmed sale.</p>${bar("Visited",S.visitors)}${bar("Viewed a product",S.viewers)}${bar("Added to bag",S.adders)}${bar("Sent an order",S.senders)}</div>
   <div class="box"><b>Where visitors come from</b>${S.sources.map(s => `<div class="row"><span class="g">${esc(s.s)}</span>${s.c}</div>`).join("") || '<p class="note">No visits yet. Share your site link to start collecting data.</p>'}<p class="note">Tip: add ?src=instagram, ?src=tiktok or ?src=whatsapp to links you share, so you can tell them apart.</p></div>
   <div class="box"><b>Most viewed products</b>${S.topViewed.map(s => `<div class="row"><span class="g">${esc(s.label)}</span>${s.c}</div>`).join("") || '<p class="note">None yet.</p>'}<b style="display:block;margin-top:10px">Most added to bag</b>${S.topAdded.map(s => `<div class="row"><span class="g">${esc(s.label)}</span>${s.c}</div>`).join("") || '<p class="note">None yet.</p>'}</div>
   <h3>Money</h3><div class="kpis"><div class="kpi"><small>Verified sales</small><b>${naira(f.revenue)}</b></div><div class="kpi"><small>Delivery collected</small><b>${naira(f.delivery)}</b></div><div class="kpi"><small>Product costs</small><b>${naira(f.cogs)}</b></div><div class="kpi"><small>Expenses</small><b>${naira(f.expenses)}</b></div><div class="kpi"><small>Estimated profit</small><b>${naira(f.estProfit)}</b></div><div class="kpi"><small>Verified orders</small><b>${f.verified} of ${f.orders}</b></div></div>
   ${f.missingCosts ? `<div class="box"><span class="badge y">Incomplete</span> ${f.missingCosts} sold item(s) have no product cost saved, so profit is overstated. Add costs in Products.</div>` : ""}
-  <p class="note">Only orders you mark Payment: Verified count as sales. Delivery collected is shown separately and is not added to profit calculations of product margin.</p>`;
+  <p class="note">Only orders you mark Payment: Verified count as sales. Delivery collected is shown separately.</p>`;
 }
 
 /* ---------- products ---------- */
 function vProducts(){
   if(draft) return vForm();
-  return `<button class="btn" onclick="editProduct()">+ Add product</button> <button class="sm" onclick="location.reload()">Refresh</button>
-  <div class="box" style="margin-top:12px">${P.length ? P.map((p,i) => `<div class="row">${p.images&&p.images[0]?`<img src="/api/img/${p.images[0]}" alt="">`:'<div class="ph"></div>'}<div class="g"><b>${esc(p.name)}</b><br>${naira(p.salePrice>0&&p.salePrice<p.price?p.salePrice:p.price)} · ${esc(p.cat)}<br>${p.published?'<span class="badge g">Published</span>':'<span class="badge">Draft</span>'}${p.stock===false?'<span class="badge r">Sold out</span>':""}${p.isNew?'<span class="badge y">New</span>':""}${p.best?'<span class="badge y">Best</span>':""}</div><div><button class="sm" onclick="move('${p.id}',-1)" ${i?"":"disabled"}>↑</button> <button class="sm" onclick="move('${p.id}',1)">↓</button><br><button class="sm" style="margin-top:4px" onclick="editProduct('${p.id}')">Edit</button></div></div>`).join("") : '<p class="note">No products yet. Tap “Add product”. The built-in sample products stay on the site until you hide them in the Site tab.</p>'}</div>`;
+  return `<button class="btn" onclick="editProduct()">+ Add product</button>
+  <div class="box" style="margin-top:12px">${P.length ? P.map((p,i) => `<div class="row">${p.images&&p.images[0]?`<img src="/api/img/${p.images[0]}" alt="">`:'<div class="ph"></div>'}<div class="g"><b>${esc(p.name)}</b><br>${naira(p.salePrice>0&&p.salePrice<p.price?p.salePrice:p.price)} · ${esc(p.cat)}${p.gender&&p.gender!=="unisex"?" · "+esc(p.gender):""}<br>${p.published?'<span class="badge g">Published</span>':'<span class="badge">Draft</span>'}${p.stock===false?'<span class="badge r">Sold out</span>':""}${p.isNew?'<span class="badge y">New</span>':""}${p.best?'<span class="badge y">Best</span>':""}</div><div>${ME.role==="owner"?`<button class="sm" onclick="move('${p.id}',-1)" ${i?"":"disabled"}>↑</button> <button class="sm" onclick="move('${p.id}',1)">↓</button><br>`:""}<button class="sm" style="margin-top:4px" onclick="editProduct('${p.id}')">Edit</button></div></div>`).join("") : '<p class="note">No products yet. Tap “Add product”. The built-in sample products stay on the site until you hide them in the Site tab.</p>'}</div>`;
 }
-async function move(id,dir){ try{ await post("products/move",{id,dir}); const r = await api("products"); P = r.products; render(); }catch(e){ toast(e.message); } }
+async function move(id,dir){ try{ await post("products/move",{id,dir}); P = (await api("products")).products; render(); }catch(e){ toast(e.message); } }
 function editProduct(id){
-  const p = id ? P.find(x => x.id===id) : null; imgMsg = "";
-  draft = p ? JSON.parse(JSON.stringify(p)) : {id:"", name:"", sku:"", cat:CATS[0], collections:[], price:"", salePrice:"", cost:"", desc:"", colors:[], sizes:[], images:[], stock:true, published:false, isNew:true, best:false};
+  const p = id ? P.find(x => x.id===id) : null;
+  draft = p ? JSON.parse(JSON.stringify(p)) : {id:"", name:"", sku:"", cat:CATS[0], gender:"unisex", collections:[], price:"", salePrice:"", cost:"", desc:"", colors:[], colorImages:{}, sizes:[], images:[], stock:true, published:false, isNew:true, best:false};
+  draft.colorImages = draft.colorImages || {}; draft.imsg = {};
   render(); window.scrollTo(0,0);
 }
+const isFoot = c => GROUPS.Footwear.includes(c);
+function listOf(ci){ return ci < 0 ? draft.images : (draft.colorImages[draft.colors[ci]] = draft.colorImages[draft.colors[ci]] || []); }
+function imgBlock(ci, label){
+  const l = listOf(ci), id = "g"+(ci+1);
+  return `<div class="imgb"><label class="l" style="margin-top:0">${esc(label)}</label><div class="thumbs">${l.map((m,i) => `<div class="th"><img src="/api/img/${m}" alt=""><button onclick="rmImg(${ci},${i})" aria-label="Remove">✕</button>${i===0?"<em>Main</em>":`<em onclick="mkMain(${ci},${i})" style="cursor:pointer">Make main</em>`}</div>`).join("")}</div>
+  ${l.length<3?`<input type="file" accept="image/*" multiple onchange="addImgs(this,${ci})"><div class="prog"><i id="pg_${id}"></i></div>`:'<p class="note">3 photos added. Remove one to add another.</p>'}<p class="msg ${/fail/i.test(draft.imsg[id]||"")?"err":""}" id="im_${id}">${esc(draft.imsg[id]||"")}</p></div>`;
+}
 function vForm(){
-  const d = draft, show = d.images.slice(0,3);
+  const d = draft, one = !isFoot(d.cat);
   return `<div class="box"><h3>${d.id?"Edit":"New"} product</h3>
   <label class="l">Name</label><input id="f_name" value="${esc(d.name)}" placeholder="e.g. Penny Loafer">
   <label class="l">SKU / reference (optional)</label><input id="f_sku" value="${esc(d.sku)}" placeholder="e.g. AW-001">
-  <label class="l">Category</label><select id="f_cat" onchange="draft.cat=this.value;readForm();render()">${CATS.map(c => `<option${c===d.cat?" selected":""}>${esc(c)}</option>`).join("")}</select>
+  <label class="l">For</label><select id="f_gender"><option value="unisex"${d.gender==="unisex"?" selected":""}>Men and women (unisex)</option><option value="men"${d.gender==="men"?" selected":""}>Men</option><option value="women"${d.gender==="women"?" selected":""}>Women</option></select>
+  <label class="l">Category</label><select id="f_cat" onchange="readForm();render()">${Object.entries(GROUPS).map(([g,l]) => `<optgroup label="${g}">${l.map(c => `<option${c===d.cat?" selected":""}>${esc(c)}</option>`).join("")}</optgroup>`).join("")}</select>
   <label class="l">Collections (tick all that fit)</label><div>${COLS.map(c => `<label class="ck"><input type="checkbox" class="f_col" value="${c[0]}"${d.collections.includes(c[0])?" checked":""}>${c[1]}</label>`).join("")}</div>
   <label class="l">Price (₦)</label><input id="f_price" type="number" inputmode="numeric" value="${esc(d.price)}">
   <label class="l">Discount price (optional, must be lower)</label><input id="f_sale" type="number" inputmode="numeric" value="${d.salePrice||""}">
-  <label class="l">Your cost per item (optional, for profit)</label><input id="f_cost" type="number" inputmode="numeric" value="${d.cost||""}">
+  ${ME.role==="owner"?`<label class="l">Your cost per item (optional, for profit)</label><input id="f_cost" type="number" inputmode="numeric" value="${d.cost||""}">`:""}
   <label class="l">Description</label><textarea id="f_desc" placeholder="One honest description">${esc(d.desc)}</textarea>
-  <label class="l">Colours (comma separated)</label><input id="f_colors" value="${esc(d.colors.join(", "))}" placeholder="Black, Brown">
-  <label class="l">Sizes (comma separated${/Bags|Accessories/.test(d.cat)?"; leave empty for one size":""})</label><input id="f_sizes" value="${esc(d.sizes.join(", "))}" placeholder="${/Bags|Accessories/.test(d.cat)?"leave empty":"40, 41, 42, 43"}">
-  ${/Bags|Accessories/.test(d.cat)?"":'<button class="sm" onclick="readForm();draft.sizes=[\'38\',\'39\',\'40\',\'41\',\'42\',\'43\',\'44\',\'45\'];render()">Fill sizes 38 to 45</button>'}
+  <label class="l">Colours (comma separated, then tap outside the box)</label><input id="f_colors" value="${esc(d.colors.join(", "))}" placeholder="Black, Brown" onchange="readForm();render()">
+  <label class="l">Sizes (comma separated${one?"; leave empty for one size":""})</label><input id="f_sizes" value="${esc(d.sizes.join(", "))}" placeholder="${one?"leave empty, or S, M, L":"40, 41, 42, 43"}">
+  ${one?"":'<button class="sm" onclick="readForm();draft.sizes=[\'38\',\'39\',\'40\',\'41\',\'42\',\'43\',\'44\',\'45\'];render()">Fill sizes 38 to 45</button>'}
   <div style="margin-top:8px"><label class="ck"><input type="checkbox" id="f_stock"${d.stock!==false?" checked":""}>In stock</label><label class="ck"><input type="checkbox" id="f_new"${d.isNew?" checked":""}>New arrival</label><label class="ck"><input type="checkbox" id="f_best"${d.best?" checked":""}>Bestseller</label><label class="ck"><input type="checkbox" id="f_pub"${d.published?" checked":""}>Published (visible on site)</label></div>
-  <label class="l">Photos (up to 3, they play as a slideshow)</label>
-  <div class="thumbs">${show.map((m,i) => `<div class="th"><img src="/api/img/${m}" alt=""><button onclick="rmImg(${i})" aria-label="Remove">✕</button>${i===0?"<em>Main</em>":`<em onclick="mkMain(${i})" style="cursor:pointer">Make main</em>`}</div>`).join("")}</div>
-  ${d.images.length<3?`<input type="file" accept="image/*" multiple onchange="addImgs(this)"><div class="prog"><i id="pg"></i></div>`:'<p class="note">3 photos added. Remove one to add another.</p>'}
-  <p class="msg ${/fail|error|large|only/i.test(imgMsg)?"err":""}" id="imsg">${esc(imgMsg)}</p>
+  <label class="l">Photos (up to 3 each, they play as a slideshow)</label>
+  ${imgBlock(-1, d.colors.length ? "Main photos (shown before a colour is chosen)" : "Photos")}
+  ${d.colors.map((c,i) => imgBlock(i, "Photos for "+c+" (shown when a customer picks "+c+")")).join("")}
+  ${d.colors.length?'<p class="note">If a colour has no photos, customers see the main photos.</p>':'<p class="note">Add colours above to upload separate photos for each colour.</p>'}
   <label class="l">Preview</label>${preview(d)}
-  <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="saveProduct()">${d.published?"Save and publish":"Save"}</button><button class="sm" onclick="draft=null;render()">Cancel</button>${d.id?`<button class="sm red" onclick="delProduct()">Delete</button>`:""}</div>
+  <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn" onclick="saveProduct()">${d.published?"Save and publish":"Save"}</button><button class="sm" onclick="draft=null;render()">Cancel</button>${d.id&&ME.role==="owner"?`<button class="sm red" onclick="delProduct()">Delete</button>`:""}</div>
   <p class="note">Unpublished products are drafts and stay hidden from customers.</p></div>`;
 }
 function preview(d){
@@ -191,12 +218,13 @@ setInterval(() => { const im = document.querySelectorAll("#pvim img"); if(im.len
 const list = v => v.split(",").map(s => s.trim()).filter(Boolean);
 function readForm(){
   const d = draft; if(!$("f_name")) return;
-  d.name = val("f_name").trim(); d.sku = val("f_sku").trim(); d.cat = val("f_cat"); d.price = val("f_price"); d.salePrice = val("f_sale"); d.cost = val("f_cost"); d.desc = val("f_desc").trim();
+  d.name = val("f_name").trim(); d.sku = val("f_sku").trim(); d.cat = val("f_cat"); d.gender = val("f_gender"); d.price = val("f_price"); d.salePrice = val("f_sale"); if($("f_cost")) d.cost = val("f_cost"); d.desc = val("f_desc").trim();
   d.colors = list(val("f_colors")); d.sizes = list(val("f_sizes")); d.stock = $("f_stock").checked; d.isNew = $("f_new").checked; d.best = $("f_best").checked; d.published = $("f_pub").checked;
   d.collections = [...document.querySelectorAll(".f_col:checked")].map(x => x.value);
+  Object.keys(d.colorImages).forEach(k => { if(!d.colors.includes(k)) delete d.colorImages[k]; });
 }
-function rmImg(i){ readForm(); draft.images.splice(i,1); render(); }
-function mkMain(i){ readForm(); const [m] = draft.images.splice(i,1); draft.images.unshift(m); render(); }
+function rmImg(ci,i){ readForm(); listOf(ci).splice(i,1); render(); }
+function mkMain(ci,i){ readForm(); const l = listOf(ci), [m] = l.splice(i,1); l.unshift(m); render(); }
 async function shrink(f, max, q){
   const b = await createImageBitmap(f), k = Math.min(1, max/Math.max(b.width,b.height));
   const c = document.createElement("canvas"); c.width = Math.round(b.width*k); c.height = Math.round(b.height*k);
@@ -210,32 +238,32 @@ function upload(blob, onp){
     const x = new XMLHttpRequest(); x.open("POST", "/api/admin/image");
     x.setRequestHeader("authorization", "Bearer "+localStorage.getItem(KEY)); x.setRequestHeader("content-type", blob.type);
     x.upload.onprogress = e => { if(e.lengthComputable) onp(e.loaded/e.total); };
-    x.onload = () => { let d = {}; try{ d = JSON.parse(x.responseText); }catch(e){} x.status === 200 ? res(d.id) : (x.status === 401 ? (logout(), rej(new Error("Session expired"))) : rej(new Error(d.error || "Upload failed ("+x.status+")"))); };
+    x.onload = () => { let d = {}; try{ d = JSON.parse(x.responseText); }catch(e){} x.status === 200 ? res(d.id) : rej(new Error(x.status === 401 ? "Session ended. Log in again." : (d.error || "Upload failed ("+x.status+")"))); };
     x.onerror = () => rej(new Error("Network error. Check your connection and try again."));
     x.send(blob);
   });
 }
-async function addImgs(inp){
-  readForm(); const files = [...inp.files].slice(0, 3-draft.images.length); if(!files.length) return;
+async function addImgs(inp, ci){
+  readForm(); const l = listOf(ci), id = "g"+(ci+1), files = [...inp.files].slice(0, 3-l.length); if(!files.length) return;
+  const set = t => { draft.imsg[id] = t; const m = $("im_"+id); if(m) m.textContent = t; };
   for(let n=0;n<files.length;n++){
-    const f = files[n]; const set = t => { imgMsg = t; const m = $("imsg"); if(m) m.textContent = t; };
     try{
       set("Photo "+(n+1)+" of "+files.length+": preparing…");
-      const blob = await shrink(f, 1000, .8);
+      const blob = await shrink(files[n], 1000, .8);
       set("Photo "+(n+1)+" of "+files.length+": uploading ("+Math.round(blob.size/1024)+" KB)…");
-      const id = await upload(blob, p => { const g = $("pg"); if(g) g.style.width = Math.round(p*100)+"%"; });
-      draft.images.push(id); set("Photo "+(n+1)+" uploaded.");
-    }catch(e){ imgMsg = "Upload failed: "+e.message; break; }
+      l.push(await upload(blob, p => { const g = $("pg_"+id); if(g) g.style.width = Math.round(p*100)+"%"; }));
+      set("Photo "+(n+1)+" uploaded.");
+    }catch(e){ set("Upload failed: "+e.message); break; }
   }
-  const keep = imgMsg; render(); imgMsg = keep; const m = $("imsg"); if(m){ m.textContent = keep; m.className = "msg"+(/fail/i.test(keep)?" err":""); }
+  const keep = draft.imsg[id]; render(); draft.imsg[id] = keep; const m = $("im_"+id); if(m){ m.textContent = keep; m.className = "msg"+(/fail/i.test(keep)?" err":""); }
 }
 async function saveProduct(){
   readForm(); const d = draft;
   if(!d.name){ toast("Please enter a name"); return; }
   if(!(+d.price > 0)){ toast("Please enter a price"); return; }
   if(+d.salePrice > 0 && +d.salePrice >= +d.price){ toast("Discount price must be lower than the price"); return; }
-  if(d.published && !d.images.length && !confirm("This product has no photos. Publish anyway?")) return;
-  try{ await post("products", d); const r = await api("products"); P = r.products; draft = null; toast(d.published?"Saved and published":"Saved as draft"); render(); }
+  if(d.published && !d.images.length && !Object.keys(d.colorImages).length && !confirm("This product has no photos. Publish anyway?")) return;
+  try{ await post("products", d); P = (await api("products")).products; draft = null; toast(d.published?"Saved and published":"Saved as draft"); render(); }
   catch(e){ toast(e.message); }
 }
 async function delProduct(){
@@ -246,22 +274,26 @@ async function delProduct(){
 /* ---------- orders ---------- */
 function vOrders(){
   const list = O.filter(o => filter==="all" || (o.status==="Pending confirmation" || o.pay==="Awaiting verification"));
-  return `<p class="note">Orders appear here when a customer taps “Send order on WhatsApp”. They are requests. You confirm stock, delivery, payment and status yourself.</p>
+  return `<p class="note">Orders appear here as soon as a customer taps Buy now. They are requests. You confirm stock, delivery, payment and status yourself. Nothing is marked paid automatically.</p>
   <div style="margin:8px 0"><button class="tab${filter==="action"?" on":""}" onclick="filter='action';render()">Needs action</button> <button class="tab${filter==="all"?" on":""}" onclick="filter='all';render()">All orders (${O.length})</button></div>
   ${list.map(oCard).join("") || '<div class="box">No orders here yet.</div>'}`;
 }
 function oCard(o){
-  const r = esc(o.ref), total = o.subtotal + (o.delivery||0), ph = waNum(o.phone);
-  return `<div class="box"><b>${r}</b> <span class="note">${new Date(o.ts+3600000).toISOString().slice(0,16).replace("T"," ")}</span><br><b>${esc(o.name)}</b> · ${esc(o.phone)} ${ph?`<a class="sm" target="_blank" rel="noopener" href="https://wa.me/${ph}">WhatsApp</a>`:""}<br><span class="note">${o.address?esc(o.address):"No delivery location given"}</span>
+  const r = esc(o.ref), total = o.subtotal + (o.delivery||0), ph = waNum(o.phone), own = ME.role === "owner", need = o.status==="Pending confirmation";
+  return `<div class="box"><b>${r}</b> <span class="note">${when(o.ts)}</span> ${o.channel==="buynow"?'<span class="badge y">Buy now</span>':""}<br><b>${esc(o.name)}</b>${o.phone?" · "+esc(o.phone):""} ${ph?`<a class="sm" target="_blank" rel="noopener" href="https://wa.me/${ph}">WhatsApp</a>`:""}<br><span class="note">${o.address?esc(o.address):"No delivery location given. Details come through WhatsApp."}</span>
   <div style="margin:8px 0">${o.items.map(i => `<div>• ${esc(i.name)}${i.size||i.color?" ("+esc([i.size?"Size "+i.size:"",i.color].filter(Boolean).join(", "))+")":""} x${i.qty} @ ${naira(i.price)}${i.sample?' <span class="badge">sample</span>':""}</div>`).join("")}</div>
   <div>Item subtotal: <b>${naira(o.subtotal)}</b></div>
+  ${need?`<div style="margin:8px 0"><button class="btn" onclick="quick('${r}','Awaiting payment')">✓ Available, ask for payment</button> <button class="sm red" onclick="quick('${r}','Cancelled')">Cancel order</button></div>`:""}
+  ${o.pay==="Awaiting verification"?`<div style="margin:8px 0"><button class="btn" onclick="quickPay('${r}')">✓ Payment received, start processing</button></div>`:""}
   <label class="l">Delivery charge you confirmed (₦)</label><input id="d_${r}" type="number" inputmode="numeric" value="${o.delivery||0}">
   <div>Total: <b>${naira(total)}</b></div>
   <label class="l">Payment status</label><select id="p_${r}">${PAY.map(s => `<option${s===o.pay?" selected":""}>${s}</option>`).join("")}</select>
   <label class="l">Order status</label><select id="s_${r}">${STATUS.map(s => `<option${s===o.status?" selected":""}>${s}</option>`).join("")}</select>
   <label class="l">Your notes</label><input id="n_${r}" value="${esc(o.notes||"")}">
-  <button class="btn" onclick="saveOrder('${r}')">Save</button> <button class="sm red" onclick="delOrder('${r}',this)">Delete</button></div>`;
+  <button class="btn dark" onclick="saveOrder('${r}')">Save</button> ${own?`<button class="sm red" onclick="delOrder('${r}',this)">Delete</button>`:""}</div>`;
 }
+async function quick(ref, status){ try{ await post("orders/"+ref, {status, pay: status==="Awaiting payment" ? "Unpaid" : undefined}, "PATCH"); toast("Updated"); load(); }catch(e){ toast(e.message); } }
+async function quickPay(ref){ try{ await post("orders/"+ref, {pay:"Verified", status:"Processing"}, "PATCH"); toast("Marked paid and processing"); load(); }catch(e){ toast(e.message); } }
 async function saveOrder(ref){
   try{ await post("orders/"+ref, {pay:val("p_"+ref), status:val("s_"+ref), delivery:val("d_"+ref), notes:val("n_"+ref)}, "PATCH"); toast("Order saved"); load(); }catch(e){ toast(e.message); }
 }
@@ -278,31 +310,49 @@ function vExpenses(){
 async function addExp(){ if(!(+val("e_amt")>0)){ toast("Enter an amount"); return; } try{ await post("expenses",{cat:val("e_cat"),amount:val("e_amt"),note:val("e_note"),day:val("e_day")}); toast("Expense saved"); load(); }catch(e){ toast(e.message); } }
 async function delExp(id){ try{ await api("expenses/"+id,{method:"DELETE"}); load(); }catch(e){ toast(e.message); } }
 
-/* ---------- contacts ---------- */
+/* ---------- contacts + broadcast ---------- */
+let bmsg = "";
 function vContacts(){
   const ok = C.subs.filter(s => s.consent && !s.unsub), mails = ok.map(s => s.email);
-  return `<p class="note">Newsletter subscribers and order contacts are kept separately.</p>
-  <div class="box"><b>Newsletter subscribers (${ok.length})</b>${mails.length?`<br><a class="sm" href="mailto:?bcc=${esc(mails.join(","))}&subject=${encodeURIComponent("News from AWOMÉ")}">Email all subscribers</a>`:""}
-  ${C.subs.map(s => `<div class="row"><div class="g"><b>${esc(s.name||"No name")}</b> ${s.unsub?'<span class="badge r">Unsubscribed</span>':'<span class="badge g">Consented</span>'}<br><span class="note">${esc(s.email)}</span></div><button class="sm" onclick="unsub('${esc(s.email)}',${s.unsub?0:1})">${s.unsub?"Resubscribe":"Unsubscribe"}</button></div>`).join("") || '<p class="note">None yet.</p>'}</div>
+  const chunks = []; for(let i=0;i<mails.length;i+=40) chunks.push(mails.slice(i,i+40));
+  return `<div class="box"><b>Send a message to your subscribers</b><p class="note">Write your message once, then send it through your own email app or WhatsApp. (Automatic bulk email needs a paid email service, which we can add later.)</p>
+  <textarea id="bm" class="ta" placeholder="e.g. New drop is live! Tap to shop: your-site link" oninput="bmsg=this.value">${esc(bmsg)}</textarea>
+  ${chunks.map((c,i) => `<a class="btn" style="display:inline-block;text-decoration:none;margin:4px 4px 0 0" onclick="bmsg=val('bm')" href="mailto:?bcc=${esc(c.join(","))}&subject=${encodeURIComponent("News from AWOMÉ")}&body=" data-i="${i}" id="mb${i}">Email ${chunks.length>1?"group "+(i+1)+" ("+c.length+")":"all ("+c.length+")"}</a>`).join("") || '<p class="note">No subscribers with email yet.</p>'}
+  ${mails.length?`<p class="note">Your email app opens with everyone in BCC. Paste your message into the email.</p><button class="sm" onclick="copyMsg()">Copy my message</button>`:""}</div>
+  <div class="box"><b>Newsletter subscribers (${ok.length})</b>
+  ${C.subs.map(s => `<div class="row"><div class="g"><b>${esc(s.name||"No name")}</b> ${s.unsub?'<span class="badge r">Unsubscribed</span>':'<span class="badge g">Consented</span>'}<br><span class="note">${esc(s.email)} ${esc(s.phone||"")}</span></div>${s.phone&&!s.unsub?`<a class="sm" target="_blank" rel="noopener" href="https://wa.me/${waNum(s.phone)}?text=${encodeURIComponent(bmsg)}" onclick="this.href='https://wa.me/${waNum(s.phone)}?text='+encodeURIComponent(val('bm'))">WhatsApp</a>`:""}<button class="sm" onclick="unsub('${esc(s.email)}',${s.unsub?0:1})">${s.unsub?"Resubscribe":"Unsubscribe"}</button></div>`).join("") || '<p class="note">None yet.</p>'}</div>
   <div class="box"><b>Customers who ordered (${C.buyers.length})</b>${C.buyers.map(b => `<div class="row"><div class="g"><b>${esc(b.name)}</b> <span class="note">${b.n} order${b.n>1?"s":""}</span><br><span class="note">${esc(b.phone)}</span></div><a class="sm" target="_blank" rel="noopener" href="https://wa.me/${waNum(b.phone)}">WhatsApp</a></div>`).join("") || '<p class="note">None yet.</p>'}</div>
   <button class="sm" onclick="csv()">Export contacts CSV</button>`;
 }
+function copyMsg(){ const t = val("bm"); (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast("Copied")).catch(() => toast("Select the text and copy it")); }
 async function unsub(email,u){ try{ await post("contacts/unsub",{email,unsub:u}); load(); }catch(e){ toast(e.message); } }
 function csv(){
   const q = s => '"'+String(s==null?"":s).replace(/"/g,'""')+'"';
   let t = "Type,Name,Email,Phone,Status\n";
-  C.subs.forEach(s => t += ["Subscriber",s.name,s.email,"",s.unsub?"Unsubscribed":"Consented"].map(q).join(",")+"\n");
+  C.subs.forEach(s => t += ["Subscriber",s.name,s.email,s.phone||"",s.unsub?"Unsubscribed":"Consented"].map(q).join(",")+"\n");
   C.buyers.forEach(b => t += ["Customer",b.name,"",b.phone,b.n+" orders"].map(q).join(",")+"\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([t],{type:"text/csv"})); a.download = "awome-contacts.csv"; a.click();
 }
+
+/* ---------- alerts (Telegram) ---------- */
+function vAlerts(){
+  return `<div class="box"><b>Order alerts on your phone</b><p class="note">Get an instant message on your phone every time someone places an order, with the details and a reminder that it needs your approval. It uses Telegram (free).</p>
+  <p><span class="badge ${NF.configured?"g":"r"}">${NF.configured?"On":"Off"}</span> ${NF.configured?"Sending to chat ending "+esc(NF.chat):""}</p>
+  ${NF.configured?`<button class="btn dark" onclick="testAlert()">Send a test alert</button> <button class="sm red" onclick="alertOff()">Turn off</button>`:`<ol style="margin:8px 0 8px 18px;font-size:13px;line-height:1.7"><li>Install Telegram and open a chat with <b>@BotFather</b>.</li><li>Send <b>/newbot</b>, follow the steps, and copy the token it gives you.</li><li>Paste the token below.</li><li>Open your new bot in Telegram and send it the word <b>hi</b>.</li><li>Come back here and tap <b>Turn on alerts</b>.</li></ol>
+  <label class="l">Bot token</label><input id="tg_token" autocomplete="off" placeholder="123456:ABC-DEF…"><button class="btn" onclick="alertOn()">Turn on alerts</button>`}
+  <p class="note">Keep the token private. It is stored in your database, never shown on the site.</p></div>`;
+}
+async function alertOn(){ try{ await post("notify",{token:val("tg_token").trim()}); toast("Alerts are on. Check Telegram."); NF = await api("notify"); render(); }catch(e){ toast(e.message); } }
+async function testAlert(){ try{ await post("notify/test"); toast("Test sent. Check Telegram."); }catch(e){ toast(e.message); } }
+async function alertOff(){ try{ await post("notify/off"); NF = await api("notify"); render(); }catch(e){ toast(e.message); } }
 
 /* ---------- site ---------- */
 function vSite(){
   const row = (k,label) => { const id = ST["img_"+k]; return `<div class="row">${id?`<img src="/api/img/${id}" alt="">`:'<div class="ph"></div>'}<div class="g"><b>${label}</b><div class="prog"><i id="sp_${k}"></i></div><div class="msg" id="sm_${k}"></div></div><div><input type="file" accept="image/*" style="width:130px;font-size:12px" onchange="upSite('${k}',this)">${id?`<button class="sm red" onclick="clearSite('${k}')">Remove</button>`:""}</div></div>`; };
   return `<div class="box"><b>Contact details</b><label class="l">WhatsApp number (orders go here)</label><input id="s_phone" type="tel" value="${esc(ST.phone||"")}" placeholder="09127274881"><label class="l">Business email</label><input id="s_email" type="email" value="${esc(ST.email||"")}"><label class="l">Instagram link</label><input id="s_insta" value="${esc(ST.insta||"")}" placeholder="https://instagram.com/…">
   <label class="ck"><input type="checkbox" id="s_samples"${ST.showSamples!=="0"?" checked":""}>Show sample products on the site</label><br><button class="btn" onclick="saveSite()">Save details</button></div>
-  <div class="box"><b>Change password</b><label class="l">Current password</label><input id="cp_old" type="password" autocomplete="current-password"><label class="l">New password (at least 10 characters)</label><input id="cp_new" type="password" autocomplete="new-password"><label class="l">Repeat new password</label><input id="cp_new2" type="password" autocomplete="new-password"><button class="btn dark" onclick="changePw()">Change password</button></div>
-  <div class="box"><b>Website photos</b><p class="note">Hero is the big first picture. Without a photo, the site uses its default image.</p>${row("hero","Homepage hero")}${row("campaign","Campaign section")}${CATS.map(c => row(SLUG(c), c)).join("")}</div>`;
+  <div class="box"><b>Homepage slideshow</b><p class="note">Add up to 3 photos. They fade in turn behind your headline.</p>${row("hero","Homepage photo 1")}${row("hero2","Homepage photo 2")}${row("hero3","Homepage photo 3")}</div>
+  <div class="box"><b>Other photos</b>${row("campaign","Campaign section")}${CATS.map(c => row(SLUG(c), c)).join("")}</div>`;
 }
 async function saveSite(){
   try{ await post("settings",{phone:val("s_phone").trim(), email:val("s_email").trim(), insta:val("s_insta").trim(), showSamples:$("s_samples").checked?"1":"0"}); toast("Saved"); load(); }catch(e){ toast(e.message); }
@@ -310,13 +360,44 @@ async function saveSite(){
 async function upSite(k, inp){
   const f = inp.files[0]; if(!f) return; const m = $("sm_"+k);
   try{
-    m.textContent = "Preparing…"; const blob = await shrink(f, k==="hero"||k==="campaign"?1400:900, .8);
+    m.textContent = "Preparing…"; const blob = await shrink(f, /hero|campaign/.test(k)?1400:900, .8);
     m.textContent = "Uploading ("+Math.round(blob.size/1024)+" KB)…";
     const id = await upload(blob, p => { const g = $("sp_"+k); if(g) g.style.width = Math.round(p*100)+"%"; });
     await post("settings", {["img_"+k]:id}); toast("Photo saved"); load();
   }catch(e){ m.textContent = "Failed: "+e.message; m.className = "msg err"; }
 }
 async function clearSite(k){ try{ await post("settings",{["img_"+k]:""}); load(); }catch(e){ toast(e.message); } }
+
+/* ---------- team ---------- */
+function vTeam(){
+  return `<div class="box"><b>Your team</b><p class="note">Staff can manage orders and products. They cannot see money, profit, expenses, contacts or settings, and they cannot delete anything.</p>
+  ${TEAM.map(u => `<div class="row"><div class="g"><b>${esc(u.username)}</b> <span class="badge ${u.role==="owner"?"y":""}">${u.role}</span>${u.disabled?'<span class="badge r">Disabled</span>':""}${u.totp_on?'<span class="badge g">2-step</span>':""}<br><span class="note">Last login: ${u.last?when(u.last):"never"}</span></div>${u.role==="owner"?"":`<div><button class="sm" onclick="staffDo('${u.id}',{disabled:${u.disabled?"false":"true"}})">${u.disabled?"Enable":"Disable"}</button> <button class="sm" onclick="staffPw('${u.id}')">New password</button><br><button class="sm" style="margin-top:4px" onclick="staffDo('${u.id}',{reset2fa:true})">Reset 2-step</button> <button class="sm red" style="margin-top:4px" onclick="staffDel('${u.id}',this)">Remove</button></div>`}</div>`).join("")}</div>
+  <div class="box"><b>Add a staff member</b><label class="l">Username</label><input id="t_un" autocapitalize="none" placeholder="e.g. ada"><label class="l">Temporary password (12+ characters)</label><input id="t_pw" type="text" autocomplete="off"><button class="btn" onclick="addStaff()">Add staff</button><p class="note">Tell them the username and password privately, and ask them to change it and turn on 2-step login in the Security tab.</p></div>
+  <div class="box"><b>Who is logged in now</b>${SES.map(s => `<div class="row"><div class="g"><b>${esc(s.username)}</b> <span class="note">${when(s.ts)}</span><br><span class="note">${esc(s.ip)} · ${esc(String(s.ua).slice(0,60))}</span></div></div>`).join("") || '<p class="note">No sessions.</p>'}</div>
+  <div class="box"><b>Recent activity</b>${AUD.map(a => `<div class="row"><div class="g"><span class="note">${when(a.ts)}</span> <b>${esc(a.who)}</b> ${esc(a.action)}<br><span class="note">${esc(a.detail)}</span></div></div>`).join("") || '<p class="note">Nothing yet.</p>'}</div>`;
+}
+async function addStaff(){ try{ await post("users",{username:val("t_un"),password:val("t_pw")}); toast("Staff added"); load(); }catch(e){ toast(e.message); } }
+async function staffDo(id,b){ try{ await post("users/"+id,b,"PATCH"); toast("Done"); load(); }catch(e){ toast(e.message); } }
+function staffPw(id){ const p = prompt("New password for this staff member (12+ characters):"); if(p) staffDo(id,{password:p}); }
+async function staffDel(id,b){ if(!b.dataset.c){ b.dataset.c = 1; b.textContent = "Tap again"; return; } try{ await api("users/"+id,{method:"DELETE"}); toast("Removed"); load(); }catch(e){ toast(e.message); } }
+
+/* ---------- security ---------- */
+function vSecurity(){
+  return `<div class="box"><b>2-step login ${ME.totp?'<span class="badge g">On</span>':'<span class="badge r">Off</span>'}</b><p class="note">Each login also needs a 6-digit code from an authenticator app (Google Authenticator, Microsoft Authenticator or Authy). This stops hackers even if they learn your password.</p>
+  ${ME.totp ? `<label class="l">To turn off, enter your password and a current code</label><input id="x_pw" type="password"><input id="x_cd" inputmode="numeric" maxlength="6" placeholder="6-digit code"><button class="sm red" onclick="tfaOff()">Turn off 2-step login</button>`
+  : tfa ? `<p style="font-size:13px">1. In your authenticator app choose <b>Add account → Enter a setup key</b>.<br>2. Type this key:</p><p style="font:600 16px monospace;word-break:break-all;background:var(--bg);padding:10px;border:1px solid var(--line)">${esc(tfa.secret)}</p><a class="sm" href="${esc(tfa.uri)}">Open in authenticator app</a><p style="font-size:13px;margin-top:8px">3. Enter the 6-digit code it shows:</p><input id="x_cd" inputmode="numeric" maxlength="6"><button class="btn" onclick="tfaOn()">Turn on</button>`
+  : `<button class="btn" onclick="tfaStart()">Set up 2-step login</button>`}</div>
+  <div class="box"><b>Change password</b><label class="l">Current password</label><input id="cp_old" type="password" autocomplete="current-password"><label class="l">New password (12+ characters)</label><input id="cp_new" type="password" autocomplete="new-password"><label class="l">Repeat new password</label><input id="cp_new2" type="password" autocomplete="new-password"><button class="btn dark" onclick="changePw()">Change password</button></div>
+  <div class="box"><b>Sign out everywhere</b><p class="note">Use this if you lost a phone or think someone else logged in.</p><button class="sm red" onclick="outAll()">Sign out all my devices</button></div>`;
+}
+async function tfaStart(){ try{ tfa = await post("2fa/start"); render(); }catch(e){ toast(e.message); } }
+async function tfaOn(){ try{ await post("2fa/enable",{code:val("x_cd")}); tfa = null; ME = await api("me"); toast("2-step login is on"); render(); }catch(e){ toast(e.message); } }
+async function tfaOff(){ try{ await post("2fa/disable",{password:val("x_pw"),code:val("x_cd")}); ME = await api("me"); toast("2-step login is off"); render(); }catch(e){ toast(e.message); } }
+async function changePw(){
+  if(val("cp_new") !== val("cp_new2")){ toast("The new passwords do not match"); return; }
+  try{ await post("password", {current:val("cp_old"), next:val("cp_new")}); toast("Password changed. Other devices were signed out."); render(); }catch(e){ toast(e.message); }
+}
+async function outAll(){ try{ await post("logout-all"); localStorage.removeItem(KEY); ME = null; show(); }catch(e){ toast(e.message); } }
 
 show();
 </script>
